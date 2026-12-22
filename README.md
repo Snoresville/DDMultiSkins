@@ -39,9 +39,15 @@ Verified behavior in the character panel: each skin uses its own skeleton when i
 ## Testing
 
 1. Mount `mod/` as `mods/ZZPrototype` (already symlinked on this machine).
-2. Launch the native game and load a save.
-3. Attach Frida to the game process and load `frida/stage1_append_skel.js` before loading the save (class load hook), then `frida/compensate_swap.js`.
-4. Open a crusader's character panel and cycle the palette: skin H carries its own skeleton set.
+2. Close any running game instance, then launch from this repo so the hooks load before the game starts:
+
+   ```bash
+   python3 launch_dd.py              # spawn the game under Frida with both hooks
+   python3 launch_dd.py --attach PID # or attach to an already running game
+   ```
+
+   Requires `frida` for Python (`python3 -m pip install --user frida`).
+3. Load a save, open a crusader's character panel and cycle the palette: skin H carries its own skeleton set, other skins fall back to the base skeleton.
 
 ## Roadmap
 
