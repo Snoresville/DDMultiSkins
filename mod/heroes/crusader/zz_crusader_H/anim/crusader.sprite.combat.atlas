@@ -1,0 +1,209 @@
+
+crusader.sprite.combat.png
+size: 549,1046
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+Belt
+  rotate: true
+  xy: 461, 603
+  size: 171, 63
+  orig: 171, 63
+  offset: 0, 0
+  index: -1
+BreastLeft
+  rotate: true
+  xy: 335, 199
+  size: 114, 123
+  orig: 114, 123
+  offset: 0, 0
+  index: -1
+BreastLeftNude
+  rotate: false
+  xy: 215, 123
+  size: 111, 114
+  orig: 111, 114
+  offset: 0, 0
+  index: -1
+BreastRight
+  rotate: true
+  xy: 67, 185
+  size: 95, 124
+  orig: 95, 124
+  offset: 0, 0
+  index: -1
+BreastRightNude
+  rotate: false
+  xy: 294, 13
+  size: 96, 108
+  orig: 96, 108
+  offset: 0, 0
+  index: -1
+FootLeft
+  rotate: false
+  xy: 487, 962
+  size: 53, 82
+  orig: 53, 82
+  offset: 0, 0
+  index: -1
+FootRight
+  rotate: false
+  xy: 485, 518
+  size: 62, 83
+  orig: 62, 83
+  offset: 0, 0
+  index: -1
+HairFront
+  rotate: false
+  xy: 343, 315
+  size: 156, 84
+  orig: 156, 84
+  offset: 0, 0
+  index: -1
+Head
+  rotate: false
+  xy: 343, 401
+  size: 140, 166
+  orig: 140, 166
+  offset: 0, 0
+  index: -1
+Helmet
+  rotate: false
+  xy: 201, 239
+  size: 132, 80
+  orig: 132, 80
+  offset: 0, 0
+  index: -1
+HelmetFull
+  rotate: false
+  xy: 77, 12
+  size: 136, 171
+  orig: 136, 171
+  offset: 0, 0
+  index: -1
+LeftArm1
+  rotate: true
+  xy: 328, 131
+  size: 66, 123
+  orig: 66, 123
+  offset: 0, 0
+  index: -1
+LeftArmHand
+  rotate: true
+  xy: 2, 7
+  size: 175, 73
+  orig: 175, 73
+  offset: 0, 0
+  index: -1
+LeftLeg
+  rotate: false
+  xy: 127, 774
+  size: 197, 270
+  orig: 197, 270
+  offset: 0, 0
+  index: -1
+LeftShoulder
+  rotate: false
+  xy: 215, 2
+  size: 77, 119
+  orig: 77, 119
+  offset: 0, 0
+  index: -1
+Ponytail
+  rotate: false
+  xy: 127, 550
+  size: 182, 222
+  orig: 182, 222
+  offset: 0, 0
+  index: -1
+PouchLeft
+  rotate: true
+  xy: 460, 233
+  size: 80, 72
+  orig: 80, 72
+  offset: 0, 0
+  index: -1
+PouchRight
+  rotate: true
+  xy: 485, 446
+  size: 70, 62
+  orig: 70, 62
+  offset: 0, 0
+  index: -1
+RightArm
+  rotate: true
+  xy: 460, 165
+  size: 66, 73
+  orig: 66, 73
+  offset: 0, 0
+  index: -1
+RightHand
+  rotate: false
+  xy: 487, 896
+  size: 43, 64
+  orig: 43, 64
+  offset: 0, 0
+  index: -1
+RightLeg
+  rotate: false
+  xy: 67, 282
+  size: 132, 259
+  orig: 132, 259
+  offset: 0, 0
+  index: -1
+RightShoulder
+  rotate: false
+  xy: 392, 39
+  size: 84, 90
+  orig: 84, 90
+  offset: 0, 0
+  index: -1
+Sword
+  rotate: false
+  xy: 2, 543
+  size: 123, 501
+  orig: 123, 501
+  offset: 0, 0
+  index: -1
+Tabard
+  rotate: false
+  xy: 311, 569
+  size: 73, 203
+  orig: 73, 203
+  offset: 0, 0
+  index: -1
+Tabard copy
+  rotate: false
+  xy: 386, 571
+  size: 73, 203
+  orig: 73, 203
+  offset: 0, 0
+  index: -1
+Thumb
+  rotate: false
+  xy: 485, 416
+  size: 25, 28
+  orig: 25, 28
+  offset: 0, 0
+  index: -1
+Torso
+  rotate: false
+  xy: 201, 321
+  size: 140, 227
+  orig: 140, 227
+  offset: 0, 0
+  index: -1
+TorsoNude
+  rotate: false
+  xy: 326, 776
+  size: 159, 268
+  orig: 159, 268
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 2, 184
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

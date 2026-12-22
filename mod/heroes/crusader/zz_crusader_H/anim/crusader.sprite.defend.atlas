@@ -1,0 +1,20 @@
+
+crusader.sprite.defend.png
+size: 700,560
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+defend
+  rotate: true
+  xy: 2, 2
+  size: 556, 631
+  orig: 556, 631
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 635, 201
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

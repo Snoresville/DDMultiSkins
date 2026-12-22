@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<project>
+	<PreviewIconFile>preview_icon.png</PreviewIconFile>
+	<ItemDescriptionShort/>
+	<ModDataPath>E:/Steam/steamapps/common/DarkestDungeon/mods/ZZPrototype/</ModDataPath>
+	<Title>ZZ Prototype: multi-skin</Title>
+	<Language>english</Language>
+	<UpdateDetails/>
+	<Visibility>private</Visibility>
+	<UploadMode>dont_submit</UploadMode>
+	<VersionMajor>0</VersionMajor>
+	<VersionMinor>1</VersionMinor>
+	<TargetBuild>0</TargetBuild>
+	<Tags>
+		<Tags>Adult</Tags>
+		<Tags>NSFW</Tags>
+	</Tags>
+	<ItemDescription>Runtime multi-skin prototype.</ItemDescription>
+</project>

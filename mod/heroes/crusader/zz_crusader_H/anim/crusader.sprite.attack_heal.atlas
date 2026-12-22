@@ -1,0 +1,20 @@
+
+crusader.sprite.attack_heal.png
+size: 1011,557
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack_heal
+  rotate: true
+  xy: 2, 2
+  size: 553, 942
+  orig: 553, 942
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 946, 198
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1
