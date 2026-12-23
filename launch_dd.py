@@ -21,6 +21,7 @@ REPO = os.path.dirname(os.path.abspath(__file__))
 HOOKS = [
     os.path.join(REPO, "frida", "stage1_append_skel.js"),
     os.path.join(REPO, "frida", "prefer_skin_group.js"),
+    os.path.join(REPO, "frida", "monster_multiskin.js"),
 ]
 
 
