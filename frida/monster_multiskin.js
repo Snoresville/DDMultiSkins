@@ -37,6 +37,13 @@ const SKINS = {
   cultist_brawler: skinSet("cultist_brawler"),
   skeleton_arbalist: skinSet("skeleton_arbalist"),
 };
+// Skin sets discovered on disk by the launcher (local mods + Workshop).
+const discovered = {};
+recv(function (m) {
+  if (m && m.type === "skins" && m.payload) {
+    for (const k in m.payload) discovered[k] = (discovered[k] || []).concat(m.payload[k] || []);
+  }
+});
 const appended = {};
 const rebuilds = []; // { sprite, stateIndex, handle, path }
 let dbgCount = 0;
@@ -107,8 +114,8 @@ Interceptor.attach(va(0xf3cae0), { // Monster::SetMonsterClass(ActorClassChange:
       const cls = actor.add(0x1460).readPointer();
       if (cls.isNull()) return;
       const name = text(cls.add(0x48), 64);
-      const paths = name && SKINS[name];
-      if (paths) ensureSkins(cls, paths);
+      const paths = name ? (SKINS[name] || []).concat(discovered[name] || []) : null;
+      if (paths && paths.length) ensureSkins(cls, paths);
       const begin = cls.add(0x600).readPointer();
       const end = cls.add(0x608).readPointer();
       const count = end.sub(begin).toInt32() / 512;
