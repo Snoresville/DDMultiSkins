@@ -1,6 +1,84 @@
 [hook] {'status': 'stage1 armed'}
-[hook] {'status': 'compensate armed (dynamic)'}
+[hook] {'status': 'prefer_skin_group armed (v6 lookup suppression, all H skeletons)'}
+[hook] {'setAnim': 'loading', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'loading', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'show', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'show', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'closed', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'closed', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'closed', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'closed', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'closed', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'closed', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'closed', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'closed', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'closed', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'open', 'sel': False, 'hSkeletons': 1, 'states': 1}
+[hook] {'sup': 'H', 'anim': 'open'}
+[hook] {'setAnim': 'open', 'sel': False, 'hSkeletons': 1, 'states': 1}
+[hook] {'sup': 'H', 'anim': 'open'}
+[hook] {'setAnim': 'open', 'sel': False, 'hSkeletons': 1, 'states': 1}
+[hook] {'sup': 'H', 'anim': 'open'}
+[hook] {'setAnim': 'open', 'sel': False, 'hSkeletons': 1, 'states': 1}
+[hook] {'sup': 'H', 'anim': 'open'}
+[hook] {'setAnim': 'open', 'sel': False, 'hSkeletons': 1, 'states': 1}
+[hook] {'sup': 'H', 'anim': 'open'}
+[hook] {'setAnim': 'open', 'sel': False, 'hSkeletons': 1, 'states': 1}
+[hook] {'sup': 'H', 'anim': 'open'}
+[hook] {'setAnim': 'open', 'sel': False, 'hSkeletons': 1, 'states': 1}
+[hook] {'sup': 'H', 'anim': 'open'}
+[hook] {'setAnim': 'open', 'sel': False, 'hSkeletons': 1, 'states': 1}
+[hook] {'sup': 'H', 'anim': 'open'}
+[hook] {'setAnim': 'open', 'sel': False, 'hSkeletons': 1, 'states': 1}
+[hook] {'sup': 'H', 'anim': 'open'}
+[hook] {'setAnim': 'torch_loop', 'sel': False, 'hSkeletons': 1, 'states': 1}
+[hook] {'sup': 'H', 'anim': 'torch_loop'}
 [hook] {'appended': 14, 'first': 'heroes/crusader/zz_crusader_H/anim/crusader.sprite.afflicted.skel', 'oldCount': 14, 'newCount': 28}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'pulse', 'sel': False, 'hSkeletons': 0, 'states': 1}
 [hook] {'loadedSkinSkel': 'heroes/crusader/zz_crusader_H/anim/crusader.sprite.afflicted.skel'}
 [hook] {'loadedSkinSkel': 'heroes/crusader/zz_crusader_H/anim/crusader.sprite.attack_banner.skel'}
 [hook] {'loadedSkinSkel': 'heroes/crusader/zz_crusader_H/anim/crusader.sprite.attack_charge.skel'}
@@ -15,14 +93,128 @@
 [hook] {'loadedSkinSkel': 'heroes/crusader/zz_crusader_H/anim/crusader.sprite.idle.skel'}
 [hook] {'loadedSkinSkel': 'heroes/crusader/zz_crusader_H/anim/crusader.sprite.investigate.skel'}
 [hook] {'loadedSkinSkel': 'heroes/crusader/zz_crusader_H/anim/crusader.sprite.walk.skel'}
-[hook] {'step': 'requested', 'id': '30658'}
-[hook] {'step': 'resolved', 'hSd': '0x7f1999b4e800'}
-[hook] {'step': 'compensated', 'hIdx': 0, 'baseIdx': 1}
-[hook] {'step': 'rootRestored'}
-[hook] {'step': 'added', 'hIdx': -1, 'count': 1}
-[hook] {'step': 'compensated', 'hIdx': 0, 'baseIdx': 1}
-[hook] {'step': 'rootRestored'}
-[hook] {'step': 'baseFront', 'baseIdx': 1}
-[hook] {'step': 'baseFront', 'baseIdx': 1}
-[hook] {'step': 'compensated', 'hIdx': 0, 'baseIdx': 1}
-[hook] {'step': 'compensated', 'hIdx': 0, 'baseIdx': 1}
+[hook] {'step': 'seeded', 'count': 28, 'half': 14, 'firstNeg': 0, 'secondNeg': 0, 'hIsSecond': True}
+[hook] {'setAnim': 'idle', 'sel': True, 'hSkeletons': 14, 'states': 28}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'setAnim': 'idle', 'sel': True, 'hSkeletons': 14, 'states': 28}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'sup': 'base', 'anim': 'idle'}
+[hook] {'step': 'seeded', 'count': 12, 'half': 6, 'firstNeg': 0, 'secondNeg': 0, 'hIsSecond': True}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 6, 'states': 12}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 6, 'states': 12}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 13}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 13}
+[hook] {'step': 'seeded', 'count': 12, 'half': 6, 'firstNeg': 0, 'secondNeg': 0, 'hIsSecond': True}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 6, 'states': 12}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 6, 'states': 12}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'sup': 'H', 'anim': 'idle'}
+[hook] {'setAnim': 'campfire_loop', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}

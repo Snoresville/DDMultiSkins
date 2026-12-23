@@ -1,8 +1,6 @@
 // Prefer the selected skin's skeleton per animation, without reordering states.
-// Hooks spSkeletonData_findAnimation during SpineSprite::SetAnimation:
-// - base selected: H skeletons answer nothing (never borrowed);
-// - H selected: base answers nothing for animations H provides, so the search
-//   falls through to H; animations H lacks still resolve to the base skeleton.
+// Skin states are identified strictly by resource identity: SpineData loaded
+// from a zz_crusader_H path. Other heroes/monsters are never touched.
 const MAIN = Process.enumerateModules()[0];
 const BASE = MAIN.base;
 function va(a) { return BASE.add(a - 0x400000); }
@@ -16,6 +14,7 @@ function text(p, max) {
   } catch (e) { return null; }
 }
 
+const H_MARK = "zz_crusader_H";
 const H_ROOT = "heroes/crusader/zz_crusader_H//";
 const H_IDLE = "heroes/crusader/zz_crusader_H/anim/crusader.sprite.idle.skel";
 const PANEL_MAX_STATES = 6;
@@ -31,64 +30,56 @@ const handleBuf = Memory.alloc(16); handleBuf.writeByteArray(new Uint8Array(16))
 const fnBuf = Memory.alloc(32); fnBuf.writeByteArray(new Uint8Array(32));
 const idlePath = Memory.allocUtf8String(H_IDLE);
 
-let requested = false;
-let hSd = null;
-const isHState = {};   // SpineData ptr -> bool
+const hIds = {};       // resource id -> true (loaded from an H path)
+const hSd = {};        // SpineData ptr -> true (resolved from an H id)
 const selectedH = {};  // sprite ptr -> bool
 const savedRoot = {};  // sprite ptr -> { root, bytes }
 const groupOfData = {}; // spSkeletonData ptr -> bool isH
-const seeded = {};     // sprite ptr -> bool
+let requested = false;
+let dbgCount = 0;
+function dbg(o) { if (dbgCount < 200) { dbgCount++; try { send(o); } catch (e) {} } }
 
 let inSetAnim = false;
 let inNested = false;
 let curSelectedH = false;
 let curHDataList = [];
-let dbgCount = 0;
-function dbg(o) { if (dbgCount < 200) { dbgCount++; try { send(o); } catch (e) {} } }
 
 function stateCount(sprite) {
   const begin = sprite.add(0x20).readPointer();
   const end = sprite.add(0x28).readPointer();
   return { begin, count: end.sub(begin).toInt32() / 0x30 };
 }
-function rootScale(state) {
-  try {
-    const skel = state.add(0x10).readPointer();
-    if (skel.isNull()) return 0;
-    const root = skel.add(0x18).readPointer();
-    return root.isNull() ? 0 : root.add(0x48).readFloat();
-  } catch (e) { return 0; }
-}
-function classify(state) {
+function isHState(state) {
   try {
     const sd = state.add(8).readPointer();
-    if (sd.isNull()) return false;
-    if (hSd && sd.equals(hSd)) return true;
-    const key = sd.toString();
-    if (isHState[key] !== undefined) return isHState[key];
-    return rootScale(state) < 0;
+    return !sd.isNull() && hSd[sd.toString()] === true;
   } catch (e) { return false; }
 }
-// Classify once per sprite from creation order (base half, then skin half),
-// corrected when the root-scale fingerprint says the halves are inverted.
-function seed(sprite) {
-  const key = sprite.toString();
-  if (seeded[key]) return;
-  const { begin, count } = stateCount(sprite);
-  if (count < 2 || (count % 2) !== 0) return;
-  const half = count / 2;
-  let firstNeg = 0, secondNeg = 0;
-  for (let i = 0; i < count; i++) {
-    if (rootScale(begin.add(i * 0x30)) < 0) { if (i < half) firstNeg++; else secondNeg++; }
+
+// Record resource ids that come from H paths.
+Interceptor.attach(va(0xa691d0), { // new_SpineData_FromFile
+  onEnter(args) { this.out = args[0]; this.path = text(args[1], 512); },
+  onLeave() {
+    try {
+      if (this.path && this.path.indexOf(H_MARK) >= 0) {
+        const id = this.out.readU64().toString();
+        if (id !== "0") hIds[id] = true;
+      }
+    } catch (e) {}
   }
-  const hIsSecond = firstNeg <= secondNeg;
-  for (let i = 0; i < count; i++) {
-    const sd = begin.add(i * 0x30 + 8).readPointer();
-    if (!sd.isNull()) isHState[sd.toString()] = hIsSecond ? (i >= half) : (i < half);
+});
+// Mark the SpineData objects those ids resolve to.
+Interceptor.attach(va(0xa73100), { // SpineSprite::AddSpineData
+  onEnter(args) {
+    try {
+      const h = args[1];
+      if (hIds[h.readU64().toString()]) {
+        const sd = h.add(8).readPointer();
+        if (!sd.isNull()) hSd[sd.toString()] = true;
+      }
+    } catch (e) {}
   }
-  seeded[key] = true;
-  send({ step: "seeded", count, half, firstNeg, secondNeg, hIsSecond });
-}
+});
 
 // Suppress the wrong skeleton during animation lookup.
 Interceptor.attach(va(0x1250120), { // spSkeletonData_findAnimation
@@ -118,7 +109,6 @@ Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
   onEnter(args) {
     try {
       const sprite = args[0];
-      seed(sprite);
       inSetAnim = true;
       curSelectedH = selectedH[sprite.toString()] === true;
       curHDataList = [];
@@ -129,7 +119,7 @@ Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
         if (skel.isNull()) continue;
         const data = skel.readPointer();
         if (data.isNull()) continue;
-        const isH = classify(st);
+        const isH = isHState(st);
         groupOfData[data.toString()] = isH;
         if (isH) curHDataList.push(data);
       }
@@ -145,18 +135,18 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
       const sprite = args[0];
       const key = sprite.toString();
       const path = text(args[1], 512) || "";
+      // Request the skin's idle skeleton early so the first switch is ready.
+      if (!requested) { requested = true; Load(handleBuf, idlePath, 0, fnBuf); }
+      const res = GetRes(ptr(0x31d7c58).readPointer(), handleBuf);
+      if (!res.isNull()) hSd[res.toString()] = true;
       if (path.indexOf(H_ROOT) === 0) {
         selectedH[key] = true;
-        if (!requested) { requested = true; Load(handleBuf, idlePath, 0, fnBuf); }
-        if (!hSd) {
-          const res = GetRes(ptr(0x31d7c58).readPointer(), handleBuf);
-          if (!res.isNull()) hSd = res;
+        if (!res.isNull()) {
+          const { begin, count } = stateCount(sprite);
+          let found = false;
+          for (let i = 0; i < count; i++) if (begin.add(i * 0x30 + 8).readPointer().equals(res)) { found = true; break; }
+          if (!found) AddSpine(sprite, handleBuf, 1);
         }
-        if (!hSd) return;
-        const { begin, count } = stateCount(sprite);
-        let found = false;
-        for (let i = 0; i < count; i++) if (begin.add(i * 0x30 + 8).readPointer().equals(hSd)) { found = true; break; }
-        if (!found) AddSpine(sprite, handleBuf, 1);
       } else {
         selectedH[key] = false;
         if (savedRoot[key]) {
@@ -174,7 +164,7 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
         let hIdx = -1, baseIdx = -1;
         for (let i = 0; i < sc.count; i++) {
           const st = sc.begin.add(i * 0x30);
-          if (classify(st)) { if (hIdx < 0) hIdx = i; } else if (baseIdx < 0) baseIdx = i;
+          if (isHState(st)) { if (hIdx < 0) hIdx = i; } else if (baseIdx < 0) baseIdx = i;
         }
         if (hIdx >= 0 && baseIdx >= 0) {
           const hRoot = sc.begin.add(hIdx * 0x30 + 0x10).readPointer().add(0x18).readPointer();
@@ -183,7 +173,7 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
           hRoot.add(0x40).writeByteArray(new Uint8Array(bRoot.add(0x40).readByteArray(16)));
         }
       }
-    } catch (e) { send({ step: "skinHookError", error: String(e) }); }
+    } catch (e) { dbg({ error: String(e) }); }
   }
 });
-send({ status: "prefer_skin_group armed (v6 lookup suppression, all H skeletons)" });
+send({ status: "prefer_skin_group armed (v7 identity only)" });
