@@ -42,6 +42,7 @@ const rebuilds = []; // { sprite, stateIndex, handle, path }
 let dbgCount = 0;
 function dbg(o) { if (dbgCount < 250) { dbgCount++; try { send(o); } catch (e) {} } }
 function rm() { return ptr(0x31d7c58).readPointer(); }
+function sm() { return ptr(0x1d895f0).readPointer(); }
 
 function ensureSkins(cls, paths) {
   const key = cls.toString();
@@ -127,7 +128,7 @@ Interceptor.attach(va(0xf3cae0), { // Monster::SetMonsterClass(ActorClassChange:
         if (!p) continue;
         const basename = p.substring(p.lastIndexOf("/") + 1);
         const skinPath = dir + basename;
-        if (!FileExists(rm(), 1, Memory.allocUtf8String(skinPath))) continue;
+        if (!FileExists(sm(), 1, Memory.allocUtf8String(skinPath))) continue;
         const handle = Memory.alloc(16);
         handle.writeByteArray(new Uint8Array(16));
         Load(handle, Memory.allocUtf8String(skinPath), 0, fnBuf);
