@@ -99,7 +99,7 @@ Class data (`ActorClass`):
 
 ## Known gaps / failed approaches (do not repeat blindly)
 
-- **Immediate rebind on skin switch**: `SpineSprite::SetAnimation` no-ops when the requested animation is already current. Attempts to force it by writing the active state directly locked the previous skin's skeleton. Best behavior so far: rebinds at the next animation change.
+- **Immediate rebind on skin switch (RESOLVED)**: `SpineSprite::SetAnimation` no-ops when the requested animation is already current. The fix: clear the sprite's stored current-animation pointer, call the game's own `SetAnimation`, then call `SpineSprite::Update(0)` once - the UI display sprite is not updated every frame, so without that final update the newly chosen state is never posed. Direct active-state writes had failed earlier; this approach leaves the bookkeeping to the game.
 - **Character-panel preview of Xelsword is vertically flipped**: its root bone has `-1` scale fields (`bone+0x44`, `bone+0x48`) where the base has `0`/`+1`; the panel does not apply the combat flip. Copying the base values once works visually but is fragile. Writing them every frame corrupts the animation.
 - **Vector reordering** of `PerSpineDataState` entries to prefer a skin disturbs the game's animation bookkeeping (stray battle-heal pose, cross-skin leakage). Use lookup suppression instead.
 - **Halves-based state classification** without per-sprite gating mislabels other heroes (Highwayman/Vestal stuck in afflicted pose). Only seed a sprite's skin group after Xelsword has been selected on that sprite.

@@ -75,6 +75,8 @@ The skin folder convention is `heroes/<class>/<class>_<letter>/anim/` (string `0
 
 - Monster multi-skin (Frida, native Linux, 2026-12-23): all 383 shipped `MonsterClass` objects have an empty skin list at `+0x600`. Appending mod skin roots at runtime (0 -> 3 for `skeleton_common`) and calling `Actor::SetColourVariation(index)` per spawned instance produced the expected random tint selection: applied indices 1, 2, 2 across three spawns, matching the magenta/yellow/yellow skeletons observed by the user.
 
+- Rebind fix (2026-12-23): after a skin change, clearing the sprite's stored current-animation pointer, re-running `SpineSprite::SetAnimation` and then `SpineSprite::Update(0)` makes the new skin's idle appear immediately. Validation records (400-capped, `{m:"validate", anim, sel, chosenH, hHas, ok}`) show `ok: true` for both directions, including `idle` with `sel: true, chosenH: true, hHas: true`. The final `Update(0)` was required because the UI display sprite is not updated every frame.
+
 ## Unresolved / not established
 
 - Exactly what populates `ActorClass+0x600` in the shipped build. `ActorClass::CollectRaidAssets` builds entries from matched animation files and appends `"/"` (`0xd82e53`, `ev_23ba323b422645f7c021f6fcb55438bd03bf4b7f826ac0138d1b048eb0442804`); whether adding a new skin folder automatically extends the palette count is not established statically.

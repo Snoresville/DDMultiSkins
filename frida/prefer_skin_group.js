@@ -24,6 +24,7 @@ const AddSpine = new NativeFunction(va(0xa73100), "void", ["pointer", "pointer",
 const GetRes = new NativeFunction(va(0xc44c60), "pointer", ["pointer", "pointer"]);
 const SetAnim = new NativeFunction(va(0xa74b30), "int", ["pointer", "pointer", "int", "int"]);
 const GetAnimName = new NativeFunction(va(0xa75ed0), "pointer", ["pointer"]);
+const SpriteUpdate = new NativeFunction(va(0xa74cc0), "void", ["pointer", "float"]);
 const FindAnim = new NativeFunction(va(0x1250120), "pointer", ["pointer", "pointer"]);
 const AnimSet = new NativeFunction(va(0x124d480), "void", ["pointer", "int", "pointer", "int"]);
 
@@ -111,6 +112,9 @@ function rebind(sprite) {
     if (!target) return;
     sprite.writePointer(ptr(0));
     SetAnim(sprite, name, 1, 0);
+    // The UI sprite may not be updated every frame; pose the newly chosen
+    // state once so the change is visible immediately.
+    SpriteUpdate(sprite, 0);
     dbg({ rebind: "done", sel });
   } catch (e) { dbg({ rebindError: String(e) }); }
 }
