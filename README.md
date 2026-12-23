@@ -2,7 +2,7 @@
 
 Multi-skin support for Darkest Dungeon (2016, Red Hook Studios) with **per-skin Spine skeletons** - skins can ship their own `.skel`/`.atlas` instead of being limited to texture swaps.
 
-Status: **prototype works for hero skins** (native Linux build, Frida hooks): each skin uses its own skeleton for idle and walk when it ships one, base skeleton otherwise, without affecting other heroes. Known gap: Xelsword's character-panel preview is vertically flipped (root-bone `-1` scale; the panel does not apply the combat flip). Monster multi-skin is designed but not yet implemented.
+Status: **prototype works for hero and monster skins** (native Linux build, Frida hooks). Hero skins use their own skeleton per animation slot when they ship one, base skeleton otherwise, surviving save reloads and palette changes, in the world and in the character-panel preview. Monster instances select among multiple skins with per-skin skeletons rebuilt in place at spawn.
 
 ## The problem
 
@@ -16,15 +16,16 @@ In shipped DD1:
 
 Two Frida hooks against the game process:
 
-1. `frida/stage1_append_skel.js` - at `ActorClass::CollectRaidAssets`, append each skin-local `<skin>/anim/*.skel` path to the class skeleton path list (`ActorClass+0x5d0`). The game's own loader then loads them.
-2. `frida/compensate_swap.js` - when a skin with its own skeleton is selected, find its `PerSpineDataState` in the `SpineSprite` state list, move it to the front, and copy the base skeleton's root-bone scale bytes over it (the UI panel does not apply the combat flip). When another skin is selected: restore the saved root bytes and move the base state back to the front.
+1. `frida/hero_inplace_skins.js` - at `Actor::SetColourVariation` (which covers asset load, save restore and every palette click), rebuild each existing `SpineSprite` state slot in place: if the selected skin ships `<skin>/anim/<same basename>.skel`, swap in that SpineData with a fresh skeleton/animation state; otherwise restore the base SpineData. No states are added, removed or reordered, so the game's own active-state bookkeeping stays valid. The character-panel preview sprite is handled the same way at `SpineSprite::OverrideAtlasTextures`, with the base root-bone scale copied over once (the panel does not apply the combat flip).
+2. `frida/monster_multiskin.js` - at `Monster::SetMonsterClass`, append mod skin roots to `MonsterClass+0x600`, pick a skin index for the instance, and rebuild that skin's SpineData states in place at spawn.
 
-Verified behavior in the character panel: each skin uses its own skeleton when it ships one, the default skeleton otherwise, and nothing leaks between skins.
+Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate_swap.js`) are kept for reference but are no longer loaded by the launcher.
 
 ## Layout
 
-- `mod/` - the prototype mod (`ZZPrototype`), symlinked into the game's `mods/` folder. Contains extra crusader skins and `zz_crusader_H`, a skin that ships its own skeleton set.
-- `frida/` - the two prototype hooks.
+- `mod/` - the prototype mod (`ZZPrototype`), symlinked into the game's `mods/` folder. Contains extra crusader skins and monster skins.
+- `frida/hero_inplace_skins.js`, `frida/monster_multiskin.js` - the active hooks.
+- `frida/stage1_append_skel.js`, `frida/prefer_skin_group.js`, `frida/compensate_swap.js` - earlier approaches, kept for reference (not loaded).
 - `frida/research/` - read-only probes used to map the engine (skin list, SpineData states, root bones, activation).
 - `docs/re-brief.md` - scope, target, boundary, done criteria.
 - `docs/re-result-note.md` - claims with coordinates and Evidence IDs.
@@ -52,7 +53,8 @@ Verified behavior in the character panel: each skin uses its own skeleton when i
 ## Roadmap
 
 - [ ] Persist the hooks as a single loader script with automatic session setup.
-- [ ] Monster multi-skin: populate `MonsterClass+0x600` and select a per-instance variation instead of the hardcoded 0.
+- [x] Monster multi-skin: populate `MonsterClass+0x600` and select a per-instance variation instead of the hardcoded 0.
+- [x] Test in combat (actor sprites hold one state per `.skel`).
+- [ ] Give monster skin selection a real per-instance index source instead of the random test index.
 - [ ] Handle more than one skin with a custom skeleton, and skeletons with animation sets that differ from the base.
-- [ ] Test in combat (actor sprites hold one state per `.skel`).
 - [ ] Port to the Windows/Proton build.

@@ -16,7 +16,8 @@ Multi-skin support for DD1 with **per-skin Spine skeletons**: skins may ship the
 |---|---|
 | `mod/` | Prototype mod `ZZPrototype`, symlinked into the game's `mods/` folder. Extra crusader skins plus a monster skin. |
 | `frida/stage1_append_skel.js` | Appends skin-local `<skin>/anim/*.skel` paths to `ActorClass+0x5d0` at class load. |
-| `frida/prefer_skin_group.js` | Best hero-side script (v8): identity-based skin classification and animation-lookup suppression. |
+| `frida/hero_inplace_skins.js` | Current hero-side script: in-place SpineData rebuild per skin slot (actor sprite, panel preview). Supersedes `prefer_skin_group.js`. |
+| `frida/prefer_skin_group.js` | Previous hero-side approach (v8): identity-based skin classification and animation-lookup suppression. Superseded; kept for reference. |
 | `frida/monster_multiskin.js` | Applies a monster class's skin 0 after `Monster::SetMonsterClass`. |
 | `frida/research/` | Read-only probes used to map the engine. |
 | `launch_dd.py` | Spawns/attaches the game under Frida with all hooks preloaded; writes `logs/launcher.log`. |
@@ -93,41 +94,38 @@ Class data (`ActorClass`):
 ## What works
 
 - Extra hero skins from mods (data-level), including a consolidated prototype mod with skins from LustiestLair and Snores Lewds.
-- Per-skin skeleton selection for hero idle and walk in the v8 script: each skin uses its own skeleton when it has one, base otherwise, without affecting other heroes.
+- Per-skin skeleton selection for hero idle and walk: each skin uses its own skeleton when it has one, base otherwise, without affecting other heroes. Now implemented by in-place SpineData rebuild (`hero_inplace_skins.js`), which survives save reloads and palette changes, and also fixes the inspect-panel preview (its idle state is rebuilt from the skin's own idle skeleton with root-bone flip compensation).
 - Stage 1 successfully extends a class's skeleton list at load (14 -> 28 observed; the game loads the skin-local skeletons).
 - Monster multi-skin (runtime): no MonsterClass in the shipped game has skin entries (scanned all 383), so `monster_multiskin.js` appends mod skin roots to `MonsterClass+0x600` on first spawn and applies a random index per instance. Verified in the ruins: `skeleton_common` list 0 -> 3, spawns applied 1, 2, 2 (magenta, yellow, yellow as seen by the user).
 
 ## Known gaps / failed approaches (do not repeat blindly)
 
 - **Immediate rebind on skin switch (RESOLVED)**: `SpineSprite::SetAnimation` no-ops when the requested animation is already current. The fix: clear the sprite's stored current-animation pointer, call the game's own `SetAnimation`, then call `SpineSprite::Update(0)` once - the UI display sprite is not updated every frame, so without that final update the newly chosen state is never posed. Direct active-state writes had failed earlier; this approach leaves the bookkeeping to the game.
-- **Character-panel preview of Xelsword is vertically flipped**: its root bone has `-1` scale fields (`bone+0x44`, `bone+0x48`) where the base has `0`/`+1`; the panel does not apply the combat flip. Copying the base values once works visually but is fragile. Writing them every frame corrupts the animation.
+- **Character-panel preview of Xelsword vertically flipped (RESOLVED)**: its root bone has `-1` scale fields (`bone+0x44`, `bone+0x48`) where the base has `0`/`+1`; the panel does not apply the combat flip. The in-place rebuild saves the base root-bone bytes from the original preview state and writes them into the rebuilt skin skeleton once - no per-frame writes, so the animation is not corrupted.
 - **Vector reordering** of `PerSpineDataState` entries to prefer a skin disturbs the game's animation bookkeeping (stray battle-heal pose, cross-skin leakage). Use lookup suppression instead.
 - **Halves-based state classification** without per-sprite gating mislabels other heroes (Highwayman/Vestal stuck in afflicted pose). Only seed a sprite's skin group after Xelsword has been selected on that sprite.
 - **Resource-id matching** covered only the idle skeleton in the combat sprite; the per-sprite seed was added to cover the rest.
 - Monster multi-skin is verified for texture-level skins; combining it with per-skin monster skeletons is not yet tested.
 
-## Open question at handoff (active-state index)
+## Active-state index (RESOLVED 2026-12-23)
 
-Runtime panel probe (Frida, 2026-12-23) on a crusader display sprite:
+The earlier runtime panel probe could not identify the field `SpineSprite::Update` uses to choose the active state (`sprite+0x18` read implausible values). This is now moot: the in-place rebuild never adds, removes or reorders states, so whatever index the game uses stays valid and points at the rebuilt skeleton. No direct active-state writes are needed.
 
-- On every palette click `SpineSprite::OverrideAtlasTextures` runs twice: once on the 28-state actor sprite and once on a 2-state display sprite.
-- The 2-state sprite holds the base idle skeleton and the appended Xelsword idle skeleton (different `skelData` pointers), so the skin skeleton is present.
-- `SpineSprite::Update` (`0xa74cc0`) updates/applies exactly one state: it reads an index, scales it by `0x30`, then calls `spSkeleton_update`, `spAnimationState_update` and `spAnimationState_apply` on that element's `+0x10` skeleton and `+0x18` animation state.
-- Reading the candidate index field (`sprite+0x18`) returned implausible 64-bit values, so the field width/offset is not yet confirmed. Switching back to the base skin does work today; switching to the skin skeleton does not.
-- Next: hook `spSkeleton_update` and match the skeleton pointer it receives against the state vector's `+0x10` pointers to identify the real active-state field, then write it the way `SetAnimation` does.
+## Reload behaviour (RESOLVED 2026-12-23)
 
-## Reload behaviour (2026-12-23)
-
-- Monster skins (in-place SpineData rebuild at spawn) survive save reloads and use their own skeleton animations. This is the robust pattern.
-- Hero Xelsword skin after a save reload still renders the base idle even though the validation records report `sel: true, chosenH: true, ok: true`. The lookup is correct; what is drawn/updated for the UI display sprite is not the state the lookup selected.
-- Suggested next step for heroes: apply the same spawn/restore-time in-place rebuild at `Hero::Restore` / `Hero::LoadAssetsInternal` instead of rebinding lazily from the palette hook.
+- Monster skins (in-place SpineData rebuild at spawn) survive save reloads and use their own skeleton animations.
+- Hero skins now use the same pattern (`hero_inplace_skins.js`), hooked at `Actor::SetColourVariation`, which covers `Hero::LoadAssetsInternal`, `Hero::Restore` and every palette click. Each state slot is decided independently: `<selected skin>/anim/<basename>.skel` if it exists, base skeleton otherwise, restoring the original SpineData when a skin has none.
+- Rebuilds are applied synchronously in the `SetColourVariation` `onLeave` (palette changes are immediate), with a lazy retry on `SpineSprite::SetAnimation` for resources that are still loading. Stale queued entries for a slot are dropped when a newer selection supersedes them; a stale `ResourceHandle` is re-requested when it no longer resolves.
+- The character-panel preview sprite (`UI::Panel::CharacterDisplay`, a separate 1-state SpineSprite not attached to an Actor) is rebuilt from the skin's idle skeleton in `SpineSprite::OverrideAtlasTextures`; the double-`anim/` in the path passed to that function must be normalized before building the skin path.
+- Verified in the running game: initial load, full palette cycle, save reload, and the inspect panel all keep each skin on its respective skeleton, including Xelsword upright in the panel.
 
 ## Next steps
 
-1. Verify the monster skin scan: after a restart, check `logs/launcher.log` for `monster: skeleton_common, skins: N` and whether the skeleton renders tinted in the ruins.
-2. If the scan works, select among several monster skins per instance (needs an index source: spawn data, save field, or a global test counter).
-3. Revisit the hero rebind with a different mechanism (e.g. resetting the animation state instead of writing sprite fields).
-4. Port to the Windows/Proton build (`_windows/win64/Darkest.exe`) once the Linux prototype is stable - the mod UI behaves better there, but instrumentation is harder.
+1. Retire the superseded pieces: `stage1_append_skel.js` and `prefer_skin_group.js` are no longer loaded by `launch_dd.py`; decide whether to delete them or keep them as reference.
+2. Give monster skin selection a real per-instance index source (spawn data, save field, or a global test counter) instead of the random test index.
+3. Test more hero skins that ship partial skeleton sets (only some animations) to exercise the per-slot fallback.
+4. Remove the temporary diagnostic logging (`m: "atlas"`, `m: "panel"`, `m: "variation"`) once the behaviour is stable.
+5. Port to the Windows/Proton build (`_windows/win64/Darkest.exe`) once the Linux prototype is stable - the mod UI behaves better there, but instrumentation is harder.
 
 ## Working notes
 
