@@ -55,6 +55,35 @@ function isHState(state) {
     return !sd.isNull() && hSd[sd.toString()] === true;
   } catch (e) { return false; }
 }
+function rootScale(state) {
+  try {
+    const skel = state.add(0x10).readPointer();
+    if (skel.isNull()) return 0;
+    const root = skel.add(0x18).readPointer();
+    return root.isNull() ? 0 : root.add(0x48).readFloat();
+  } catch (e) { return 0; }
+}
+// Only for a sprite on which Xelsword has actually been selected: its H group
+// is the appended half. Never runs for other heroes, so they cannot be affected.
+const spriteSeeded = {};
+function seedForSprite(sprite) {
+  const key = sprite.toString();
+  if (spriteSeeded[key] || selectedH[key] !== true) return;
+  const { begin, count } = stateCount(sprite);
+  if (count < 2 || (count % 2) !== 0) return;
+  const half = count / 2;
+  let firstNeg = 0, secondNeg = 0;
+  for (let i = 0; i < count; i++) {
+    if (rootScale(begin.add(i * 0x30)) < 0) { if (i < half) firstNeg++; else secondNeg++; }
+  }
+  const hIsSecond = firstNeg <= secondNeg;
+  for (let i = 0; i < count; i++) {
+    const sd = begin.add(i * 0x30 + 8).readPointer();
+    if (!sd.isNull()) hSd[sd.toString()] = hIsSecond ? (i >= half) : (i < half);
+  }
+  spriteSeeded[key] = true;
+  dbg({ step: "seeded", count, half, firstNeg, secondNeg, hIsSecond });
+}
 
 // Record resource ids that come from H paths.
 Interceptor.attach(va(0xa691d0), { // new_SpineData_FromFile
@@ -111,6 +140,7 @@ Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
       const sprite = args[0];
       inSetAnim = true;
       curSelectedH = selectedH[sprite.toString()] === true;
+      seedForSprite(sprite);
       curHDataList = [];
       const { begin, count } = stateCount(sprite);
       for (let i = 0; i < count; i++) {
@@ -176,4 +206,4 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
     } catch (e) { dbg({ error: String(e) }); }
   }
 });
-send({ status: "prefer_skin_group armed (v7 identity only)" });
+send({ status: "prefer_skin_group armed (v8 identity + per-sprite seed)" });
