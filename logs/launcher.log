@@ -1,6 +1,6 @@
 [hook] {'status': 'stage1 armed'}
 [hook] {'status': 'prefer_skin_group armed (v8 identity + per-sprite seed)'}
-[hook] {'status': 'monster_multiskin armed'}
+[hook] {'status': 'monster_multiskin armed (v3 skins + own skeletons)'}
 [hook] {'setAnim': 'loading', 'sel': False, 'hSkeletons': 0, 'states': 1}
 [hook] {'setAnim': 'loading', 'sel': False, 'hSkeletons': 0, 'states': 1}
 [hook] {'setAnim': 'show', 'sel': False, 'hSkeletons': 0, 'states': 1}
@@ -70,6 +70,8 @@
 [hook] {'setAnim': 'boss_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
 [hook] {'setAnim': 'ancestral_sparkle', 'sel': False, 'hSkeletons': 0, 'states': 1}
 [hook] {'setAnim': 'pulse', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'idle', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'setAnim': 'investigate', 'sel': False, 'hSkeletons': 0, 'states': 1}
 [hook] {'loadedSkinSkel': 'heroes/crusader/zz_crusader_H/anim/crusader.sprite.afflicted.skel'}
 [hook] {'loadedSkinSkel': 'heroes/crusader/zz_crusader_H/anim/crusader.sprite.attack_banner.skel'}
 [hook] {'loadedSkinSkel': 'heroes/crusader/zz_crusader_H/anim/crusader.sprite.attack_charge.skel'}
@@ -214,7 +216,6 @@
 [hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
 [hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
 [hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
-[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
-[hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
-[hook] {'monster': 'skeleton_common', 'skins': 3, 'applied': 2, 'path': 'monsters/skeleton_common/zz_skeleton_common_C//'}
-[hook] {'monster': 'skeleton_common', 'skins': 3, 'applied': 0, 'path': 'monsters/skeleton_common/zz_skeleton_common_A//'}
+[hook] {'step': 'skins-appended', 'class': 'skeleton_common', 'oldCount': 0, 'newCount': 6}
+[hook] {'monster': 'skeleton_common', 'skins': 6, 'applied': 2, 'path': 'monsters/skeleton_common/zz_skeleton_common_F//'}
+[hook] {'monsterError': 'Error: access violation accessing 0x4'}

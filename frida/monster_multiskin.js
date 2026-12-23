@@ -1,6 +1,6 @@
 // Monster multi-skin: populate MonsterClass+0x600 at runtime, pick a random
-// skin per instance, and prefer that skin's own skeletons for its animations.
-// The shipped engine never populates a monster skin list.
+// skin per instance, and (when that skin ships its own skeletons) overwrite the
+// existing SpineData states in place at spawn - no states are added or removed.
 const MAIN = Process.enumerateModules()[0];
 const BASE = MAIN.base;
 function va(a) { return BASE.add(a - 0x400000); }
@@ -16,16 +16,16 @@ function text(p, max) {
 const mallocAddr = Module.findGlobalExportByName ? Module.findGlobalExportByName("malloc") : Module.getGlobalExportByName("malloc");
 const malloc = new NativeFunction(mallocAddr, "pointer", ["size_t"]);
 const SetColour = new NativeFunction(va(0xd70670), "void", ["pointer", "int"]);
-const AddSpine = new NativeFunction(va(0xa73100), "void", ["pointer", "pointer", "int"]);
 const Load = new NativeFunction(va(0xa691d0), "void", ["pointer", "pointer", "int", "pointer"]);
 const GetRes = new NativeFunction(va(0xc44c60), "pointer", ["pointer", "pointer"]);
-const FindAnim = new NativeFunction(va(0x1250120), "pointer", ["pointer", "pointer"]);
 const FileExists = new NativeFunction(va(0xa5fb20), "int", ["pointer", "int", "pointer"]);
+const SkeletonCreate = new NativeFunction(va(0x124f100), "pointer", ["pointer"]);
+const AnimStateDataCreate = new NativeFunction(va(0x124d780), "pointer", ["pointer"]);
+const AnimStateCreate = new NativeFunction(va(0x124cac0), "pointer", ["pointer"]);
+const SetToSetupPose = new NativeFunction(va(0x124f770), "void", ["pointer"]);
+const UpdateWorld = new NativeFunction(va(0x124f6b0), "void", ["pointer"]);
 const fnBuf = Memory.alloc(32); fnBuf.writeByteArray(new Uint8Array(32));
 
-// D/E/F ship the Snores Lewds skeleton; G/H/I are texture-only. Six entries
-// per family means a 50/50 roll between a skin with its own skeleton and one
-// without, with red/green/blue within each group.
 function skinSet(cls) {
   const out = [];
   for (const p of ["D", "E", "F", "G", "H", "I"]) out.push("monsters/" + cls + "/zz_" + cls + "_" + p + "//");
@@ -37,11 +37,7 @@ const SKINS = {
   cultist_brawler: skinSet("cultist_brawler"),
 };
 const appended = {};
-const pending = [];    // { handle, path, sprite }
-const prefData = {};   // sprite ptr -> [spSkeletonData ptr]
-let curPref = [];
-let inSetAnim = false;
-let inNested = false;
+const rebuilds = []; // { sprite, stateIndex, handle, path }
 let dbgCount = 0;
 function dbg(o) { if (dbgCount < 250) { dbgCount++; try { send(o); } catch (e) {} } }
 function rm() { return ptr(0x31d7c58).readPointer(); }
@@ -70,45 +66,35 @@ function ensureSkins(cls, paths) {
   dbg({ step: "skins-appended", class: text(cls.add(0x48), 64), oldCount: n, newCount: total });
 }
 
-// Prefer the spawned skin's skeletons for animation lookups on that sprite.
-Interceptor.attach(va(0x1250120), { // spSkeletonData_findAnimation
-  onEnter(args) { this.data = args[0]; this.name = args[1]; },
-  onLeave(retval) {
-    if (!inSetAnim || inNested || curPref.length === 0) return;
-    try {
-      if (curPref.indexOf(this.data.toString()) >= 0) return;
-      inNested = true;
-      let found = null;
-      try {
-        for (const d of curPref) { found = FindAnim(d, this.name); if (found && !found.isNull()) break; }
-      } finally { inNested = false; }
-      if (found && !found.isNull()) { dbg({ sup: "base", anim: text(this.name, 64) }); retval.replace(ptr(0)); }
-    } catch (e) {}
-  }
-});
-
+// Once the skin's SpineData resources resolve, rebuild the matching states in place.
 Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
   onEnter(args) {
     try {
       const sprite = args[0];
-      // Resolve pending skin skeletons for this sprite and register them.
-      for (let i = pending.length - 1; i >= 0; i--) {
-        const p = pending[i];
-        if (!p.sprite.equals(sprite)) continue;
-        const res = GetRes(rm(), p.handle);
+      for (let k = rebuilds.length - 1; k >= 0; k--) {
+        const rb = rebuilds[k];
+        if (!rb.sprite.equals(sprite)) continue;
+        const res = GetRes(rm(), rb.handle);
         if (res.isNull()) continue;
-        AddSpine(sprite, p.handle, 1);
+        const begin = sprite.add(0x20).readPointer();
+        const count = sprite.add(0x28).readPointer().sub(begin).toInt32() / 0x30;
+        if (rb.stateIndex >= count) { rebuilds.splice(k, 1); dbg({ step: "override-abandoned", reason: "index-out-of-range", path: rb.path }); continue; }
+        const el = begin.add(rb.stateIndex * 0x30);
         const skelData = res.add(0x10).readPointer();
-        const key = sprite.toString();
-        (prefData[key] = prefData[key] || []).push(skelData.toString());
-        pending.splice(i, 1);
-        dbg({ step: "skin-skeleton-added", path: p.path, skelData: skelData.toString() });
+        const skel = SkeletonCreate(skelData);
+        const asd = AnimStateDataCreate(skelData);
+        const as = AnimStateCreate(asd);
+        el.add(8).writePointer(res);
+        el.add(0x10).writePointer(skel);
+        el.add(0x18).writePointer(as);
+        try { el.writeByteArray(new Uint8Array(rb.handle.readByteArray(8))); } catch (e) {}
+        SetToSetupPose(skel);
+        UpdateWorld(skel);
+        rebuilds.splice(k, 1);
+        dbg({ step: "spinedata-overridden", state: rb.stateIndex, path: rb.path });
       }
-      inSetAnim = true;
-      curPref = prefData[sprite.toString()] || [];
-    } catch (e) {}
-  },
-  onLeave() { inSetAnim = false; }
+    } catch (e) { dbg({ overrideError: String(e) }); }
+  }
 });
 
 Interceptor.attach(va(0xf3cae0), { // Monster::SetMonsterClass(ActorClassChange::Parameters const&)
@@ -129,7 +115,6 @@ Interceptor.attach(va(0xf3cae0), { // Monster::SetMonsterClass(ActorClassChange:
       SetColour(actor, index);
       const skinRoot = text(begin.add(index * 512), 512) || "";
       dbg({ monster: name, skins: count, applied: index, path: skinRoot });
-      // Queue the skin's own skeletons (if any) for this actor.
       const sprite = actor.add(0x10e0).readPointer();
       if (sprite.isNull()) return;
       const baseBegin = cls.add(0x5d0).readPointer();
@@ -141,16 +126,14 @@ Interceptor.attach(va(0xf3cae0), { // Monster::SetMonsterClass(ActorClassChange:
         if (!p) continue;
         const basename = p.substring(p.lastIndexOf("/") + 1);
         const skinPath = dir + basename;
-        const exists = FileExists(rm(), 1, Memory.allocUtf8String(skinPath));
-        if (exists) {
-          const handle = Memory.alloc(16);
-          handle.writeByteArray(new Uint8Array(16));
-          Load(handle, Memory.allocUtf8String(skinPath), 0, fnBuf);
-          pending.push({ handle, path: skinPath, sprite });
-          dbg({ step: "skin-skeleton-queued", path: skinPath });
-        }
+        if (!FileExists(rm(), 1, Memory.allocUtf8String(skinPath))) continue;
+        const handle = Memory.alloc(16);
+        handle.writeByteArray(new Uint8Array(16));
+        Load(handle, Memory.allocUtf8String(skinPath), 0, fnBuf);
+        rebuilds.push({ sprite, stateIndex: i, handle, path: skinPath });
+        dbg({ step: "skin-skeleton-queued", state: i, path: skinPath });
       }
     } catch (e) { dbg({ monsterError: String(e) }); }
   }
 });
-send({ status: "monster_multiskin armed (v3 skins + own skeletons)" });
+send({ status: "monster_multiskin armed (v4 in-place SpineData override)" });
