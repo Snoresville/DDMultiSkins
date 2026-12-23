@@ -95,6 +95,7 @@ Class data (`ActorClass`):
 - Extra hero skins from mods (data-level), including a consolidated prototype mod with skins from LustiestLair and Snores Lewds.
 - Per-skin skeleton selection for hero idle and walk in the v8 script: each skin uses its own skeleton when it has one, base otherwise, without affecting other heroes.
 - Stage 1 successfully extends a class's skeleton list at load (14 -> 28 observed; the game loads the skin-local skeletons).
+- Monster multi-skin (runtime): no MonsterClass in the shipped game has skin entries (scanned all 383), so `monster_multiskin.js` appends mod skin roots to `MonsterClass+0x600` on first spawn and applies a random index per instance. Verified in the ruins: `skeleton_common` list 0 -> 3, spawns applied 1, 2, 2 (magenta, yellow, yellow as seen by the user).
 
 ## Known gaps / failed approaches (do not repeat blindly)
 
@@ -103,7 +104,7 @@ Class data (`ActorClass`):
 - **Vector reordering** of `PerSpineDataState` entries to prefer a skin disturbs the game's animation bookkeeping (stray battle-heal pose, cross-skin leakage). Use lookup suppression instead.
 - **Halves-based state classification** without per-sprite gating mislabels other heroes (Highwayman/Vestal stuck in afflicted pose). Only seed a sprite's skin group after Xelsword has been selected on that sprite.
 - **Resource-id matching** covered only the idle skeleton in the combat sprite; the per-sprite seed was added to cover the rest.
-- Monster multi-skin is mapped but not verified end-to-end.
+- Monster multi-skin is verified for texture-level skins; combining it with per-skin monster skeletons is not yet tested.
 
 ## Next steps
 

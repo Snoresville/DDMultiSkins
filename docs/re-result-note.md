@@ -73,6 +73,8 @@ The skin folder convention is `heroes/<class>/<class>_<letter>/anim/` (string `0
 
 - Final prototype state (v8, 2026-12-23): per-skin skeletons resolve correctly for idle and walk (combat sprite seeded 14 skin skeletons on first Xelsword selection; base idle suppressed 28 times; Highwayman/Vestal unaffected). Remaining defects: the skin switch does not force an immediate animation rebind (`SpineSprite::SetAnimation` is a no-op when the requested animation is already current), and the character-panel preview of Xelsword is vertically flipped (root-bone `-1` scale; the panel does not apply the combat flip).
 
+- Monster multi-skin (Frida, native Linux, 2026-12-23): all 383 shipped `MonsterClass` objects have an empty skin list at `+0x600`. Appending mod skin roots at runtime (0 -> 3 for `skeleton_common`) and calling `Actor::SetColourVariation(index)` per spawned instance produced the expected random tint selection: applied indices 1, 2, 2 across three spawns, matching the magenta/yellow/yellow skeletons observed by the user.
+
 ## Unresolved / not established
 
 - Exactly what populates `ActorClass+0x600` in the shipped build. `ActorClass::CollectRaidAssets` builds entries from matched animation files and appends `"/"` (`0xd82e53`, `ev_23ba323b422645f7c021f6fcb55438bd03bf4b7f826ac0138d1b048eb0442804`); whether adding a new skin folder automatically extends the palette count is not established statically.
