@@ -47,6 +47,7 @@ let curSelectedH = false;
 let curHDataList = [];
 let vctx = null;
 let valCount = 0;
+let hIdleData = null; // spSkeletonData of the resolved H idle skeleton, refreshed every palette call
 
 function stateCount(sprite) {
   const begin = sprite.add(0x20).readPointer();
@@ -194,6 +195,11 @@ Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
         groupOfData[data.toString()] = isH;
         if (isH) curHDataList.push(data);
       }
+      // Reload-resilient: the resolved H idle data is authoritative even when
+      // the sprite's states could not be classified after a save reload.
+      if (curSelectedH && hIdleData && !hIdleData.isNull() && curHDataList.indexOf(hIdleData.toString()) < 0) {
+        curHDataList.push(hIdleData);
+      }
       vctx = (curHDataList.length > 0 || curSelectedH) ? { anim: text(args[1], 64), sel: curSelectedH, chosenH: null, hHas: false } : null;
     } catch (e) {}
   },
@@ -219,7 +225,10 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
       // Request the skin's idle skeleton early so the first switch is ready.
       if (!requested) { requested = true; Load(handleBuf, idlePath, 0, fnBuf); }
       const res = GetRes(ptr(0x31d7c58).readPointer(), handleBuf);
-      if (!res.isNull()) hSd[res.toString()] = true;
+      if (!res.isNull()) {
+        hSd[res.toString()] = true;
+        try { hIdleData = res.add(0x10).readPointer(); } catch (e) {}
+      }
       if (path.indexOf(H_ROOT) === 0) {
         selectedH[key] = true;
         if (!res.isNull()) {
