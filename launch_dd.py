@@ -24,12 +24,28 @@ HOOKS = [
 ]
 
 
+LOG_PATH = os.path.join(REPO, "logs", "launcher.log")
+
+
+def _log(line):
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
 def on_message(message, data):
     if message.get("type") == "send":
-        print("[hook]", message.get("payload"), flush=True)
+        line = "[hook] " + repr(message.get("payload"))
+        print(line, flush=True)
+        _log(line)
     elif message.get("type") == "error":
-        print("[hook error]", message.get("description"), flush=True)
+        line = "[hook error] " + str(message.get("description"))
+        print(line, flush=True)
         print(message.get("stack", ""), flush=True)
+        _log(line + "\n" + str(message.get("stack", "")))
 
 
 def main():

@@ -43,6 +43,8 @@ let inSetAnim = false;
 let inNested = false;
 let curSelectedH = false;
 let curHDataList = [];
+let dbgCount = 0;
+function dbg(o) { if (dbgCount < 200) { dbgCount++; try { send(o); } catch (e) {} } }
 
 function stateCount(sprite) {
   const begin = sprite.add(0x20).readPointer();
@@ -96,7 +98,7 @@ Interceptor.attach(va(0x1250120), { // spSkeletonData_findAnimation
     try {
       const isH = groupOfData[this.data.toString()];
       if (isH === undefined) return;
-      if (!curSelectedH && isH) { retval.replace(ptr(0)); return; }
+      if (!curSelectedH && isH) { dbg({ sup: "H", anim: text(this.name, 64) }); retval.replace(ptr(0)); return; }
       if (curSelectedH && !isH) {
         inNested = true;
         let found = null;
@@ -106,7 +108,7 @@ Interceptor.attach(va(0x1250120), { // spSkeletonData_findAnimation
             if (found && !found.isNull()) break;
           }
         } finally { inNested = false; }
-        if (found && !found.isNull()) retval.replace(ptr(0));
+        if (found && !found.isNull()) { dbg({ sup: "base", anim: text(this.name, 64) }); retval.replace(ptr(0)); }
       }
     } catch (e) {}
   }
@@ -131,6 +133,7 @@ Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
         groupOfData[data.toString()] = isH;
         if (isH) curHDataList.push(data);
       }
+      dbg({ setAnim: text(args[1], 64), sel: curSelectedH, hSkeletons: curHDataList.length, states: count });
     } catch (e) {}
   },
   onLeave() { inSetAnim = false; }
