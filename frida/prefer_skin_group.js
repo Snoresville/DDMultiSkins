@@ -25,6 +25,7 @@ const GetRes = new NativeFunction(va(0xc44c60), "pointer", ["pointer", "pointer"
 const SetAnim = new NativeFunction(va(0xa74b30), "int", ["pointer", "pointer", "int", "int"]);
 const GetAnimName = new NativeFunction(va(0xa75ed0), "pointer", ["pointer"]);
 const FindAnim = new NativeFunction(va(0x1250120), "pointer", ["pointer", "pointer"]);
+const AnimSet = new NativeFunction(va(0x124d480), "void", ["pointer", "int", "pointer", "int"]);
 
 const handleBuf = Memory.alloc(16); handleBuf.writeByteArray(new Uint8Array(16));
 const fnBuf = Memory.alloc(32); fnBuf.writeByteArray(new Uint8Array(32));
@@ -83,6 +84,30 @@ function seedForSprite(sprite) {
   }
   spriteSeeded[key] = true;
   dbg({ step: "seeded", count, half, firstNeg, secondNeg, hIsSecond });
+}
+// Point the sprite's active-state index at the selected skin's state and start
+// the current animation there. Update/Draw read only this index (sprite+0x18).
+function applyActiveState(sprite) {
+  try {
+    const sel = selectedH[sprite.toString()] === true;
+    const { begin, count } = stateCount(sprite);
+    let idx = -1;
+    for (let i = 0; i < count; i++) {
+      const isH = isHState(begin.add(i * 0x30));
+      if (sel ? isH : !isH) { idx = i; break; }
+    }
+    if (idx < 0) return;
+    const name = GetAnimName(sprite);
+    if (!name || name.isNull()) return;
+    const skel = begin.add(idx * 0x30 + 0x10).readPointer();
+    const data = skel.readPointer();
+    const anim = FindAnim(data, name);
+    if (!anim || anim.isNull()) { dbg({ active: "no-anim", idx, anim: text(name, 64) }); return; }
+    const animState = begin.add(idx * 0x30 + 0x18).readPointer();
+    AnimSet(animState, 0, anim, 1);
+    sprite.add(0x18).writeU64(idx);
+    dbg({ active: idx, sel, anim: text(name, 64) });
+  } catch (e) { dbg({ activeError: String(e) }); }
 }
 
 // Record resource ids that come from H paths.
@@ -203,6 +228,7 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
           hRoot.add(0x40).writeByteArray(new Uint8Array(bRoot.add(0x40).readByteArray(16)));
         }
       }
+      applyActiveState(sprite);
     } catch (e) { dbg({ error: String(e) }); }
   }
 });
