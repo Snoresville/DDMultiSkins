@@ -450,3 +450,11 @@
 [hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
 [hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
 [hook] {'setAnim': 'scout', 'sel': False, 'hSkeletons': 0, 'states': 1}
+[hook] {'step': 'skins-appended', 'class': 'skeleton_common', 'oldCount': 0, 'newCount': 6}
+[hook] {'monster': 'skeleton_common', 'skins': 6, 'applied': 4, 'path': 'monsters/skeleton_common/zz_skeleton_common_H//'}
+[hook] {'monsterError': 'Error: access violation accessing 0x4'}
+[hook] {'step': 'skins-appended', 'class': 'skeleton_arbalist', 'oldCount': 0, 'newCount': 6}
+[hook] {'monster': 'skeleton_arbalist', 'skins': 6, 'applied': 0, 'path': 'monsters/skeleton_arbalist/zz_skeleton_arbalist_D//'}
+[hook] {'monsterError': 'Error: access violation accessing 0x4'}
+[hook] {'monster': 'skeleton_arbalist', 'skins': 6, 'applied': 0, 'path': 'monsters/skeleton_arbalist/zz_skeleton_arbalist_D//'}
+[hook] {'monsterError': 'Error: access violation accessing 0x4'}

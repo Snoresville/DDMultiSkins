@@ -44,6 +44,8 @@ let inSetAnim = false;
 let inNested = false;
 let curSelectedH = false;
 let curHDataList = [];
+let vctx = null;
+let valCount = 0;
 
 function stateCount(sprite) {
   const begin = sprite.add(0x20).readPointer();
@@ -85,40 +87,46 @@ function seedForSprite(sprite) {
   spriteSeeded[key] = true;
   dbg({ step: "seeded", count, half, firstNeg, secondNeg, hIsSecond });
 }
-// Point the sprite's active-state index at the selected skin's state and start
-// the current animation there. Update/Draw read only this index (sprite+0x18).
-function applyActiveState(sprite) {
+// Retry the skin's animation binding using the game's own SetAnimation:
+// clear the stored current-animation pointer so its "already playing" check
+// cannot short-circuit, then let it search (with our suppression) and
+// re-establish its own active index and animation state.
+function rebind(sprite) {
   try {
-    const sel = selectedH[sprite.toString()] === true;
-    const { begin, count } = stateCount(sprite);
-    let idx = -1;
-    for (let i = 0; i < count; i++) {
-      const isH = isHState(begin.add(i * 0x30));
-      if (sel ? isH : !isH) { idx = i; break; }
-    }
-    if (idx < 0) return;
     const name = GetAnimName(sprite);
     if (!name || name.isNull()) return;
-    const skel = begin.add(idx * 0x30 + 0x10).readPointer();
-    const data = skel.readPointer();
-    const anim = FindAnim(data, name);
-    if (!anim || anim.isNull()) { dbg({ active: "no-anim", idx, anim: text(name, 64) }); return; }
-    const animState = begin.add(idx * 0x30 + 0x18).readPointer();
-    AnimSet(animState, 0, anim, 1);
-    sprite.add(0x18).writeU64(idx);
-    dbg({ active: idx, sel, anim: text(name, 64) });
-  } catch (e) { dbg({ activeError: String(e) }); }
+    const sel = selectedH[sprite.toString()] === true;
+    const { begin, count } = stateCount(sprite);
+    let target = null;
+    for (let i = 0; i < count; i++) {
+      const st = begin.add(i * 0x30);
+      if (isHState(st) !== sel) continue;
+      const skel = st.add(0x10).readPointer();
+      if (skel.isNull()) continue;
+      const data = skel.readPointer();
+      if (data.isNull()) continue;
+      const a = FindAnim(data, name);
+      if (a && !a.isNull()) { target = data; break; }
+    }
+    if (!target) return;
+    sprite.writePointer(ptr(0));
+    SetAnim(sprite, name, 1, 0);
+    dbg({ rebind: "done", sel });
+  } catch (e) { dbg({ rebindError: String(e) }); }
 }
 
 // Record resource ids that come from H paths.
+const idPath = {};   // resource id -> source path
+const sdPath = {};   // SpineData ptr -> source path
 Interceptor.attach(va(0xa691d0), { // new_SpineData_FromFile
   onEnter(args) { this.out = args[0]; this.path = text(args[1], 512); },
   onLeave() {
     try {
-      if (this.path && this.path.indexOf(H_MARK) >= 0) {
-        const id = this.out.readU64().toString();
-        if (id !== "0") hIds[id] = true;
-      }
+      if (!this.path) return;
+      const id = this.out.readU64().toString();
+      if (id === "0") return;
+      idPath[id] = this.path;
+      if (this.path.indexOf(H_MARK) >= 0) hIds[id] = true;
     } catch (e) {}
   }
 });
@@ -127,8 +135,10 @@ Interceptor.attach(va(0xa73100), { // SpineSprite::AddSpineData
   onEnter(args) {
     try {
       const h = args[1];
-      if (hIds[h.readU64().toString()]) {
-        const sd = h.add(8).readPointer();
+      const id = h.readU64().toString();
+      const sd = h.add(8).readPointer();
+      if (!sd.isNull() && idPath[id]) sdPath[sd.toString()] = idPath[id];
+      if (hIds[id]) {
         if (!sd.isNull()) hSd[sd.toString()] = true;
       }
     } catch (e) {}
@@ -143,8 +153,9 @@ Interceptor.attach(va(0x1250120), { // spSkeletonData_findAnimation
     try {
       const isH = groupOfData[this.data.toString()];
       if (isH === undefined) return;
-      if (!curSelectedH && isH) { dbg({ sup: "H", anim: text(this.name, 64) }); retval.replace(ptr(0)); return; }
-      if (curSelectedH && !isH) {
+      let suppressed = false;
+      if (!curSelectedH && isH) { retval.replace(ptr(0)); suppressed = true; }
+      else if (curSelectedH && !isH) {
         inNested = true;
         let found = null;
         try {
@@ -153,8 +164,9 @@ Interceptor.attach(va(0x1250120), { // spSkeletonData_findAnimation
             if (found && !found.isNull()) break;
           }
         } finally { inNested = false; }
-        if (found && !found.isNull()) { dbg({ sup: "base", anim: text(this.name, 64) }); retval.replace(ptr(0)); }
+        if (found && !found.isNull()) { if (vctx) vctx.hHas = true; retval.replace(ptr(0)); suppressed = true; }
       }
+      if (!suppressed && vctx && vctx.chosenH === null) vctx.chosenH = isH;
     } catch (e) {}
   }
 });
@@ -178,10 +190,20 @@ Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
         groupOfData[data.toString()] = isH;
         if (isH) curHDataList.push(data);
       }
-      dbg({ setAnim: text(args[1], 64), sel: curSelectedH, hSkeletons: curHDataList.length, states: count });
+      vctx = (curHDataList.length > 0 || curSelectedH) ? { anim: text(args[1], 64), sel: curSelectedH, chosenH: null, hHas: false } : null;
     } catch (e) {}
   },
-  onLeave() { inSetAnim = false; }
+  onLeave() {
+    try {
+      if (vctx && valCount < 400) {
+        valCount++;
+        const ok = vctx.sel ? (vctx.chosenH === true || !vctx.hHas) : (vctx.chosenH === false);
+        send({ m: "validate", anim: vctx.anim, sel: vctx.sel, chosenH: vctx.chosenH, hHas: vctx.hHas, ok });
+      }
+    } catch (e) {}
+    vctx = null;
+    inSetAnim = false;
+  }
 });
 
 Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
@@ -228,7 +250,7 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
           hRoot.add(0x40).writeByteArray(new Uint8Array(bRoot.add(0x40).readByteArray(16)));
         }
       }
-      applyActiveState(sprite);
+      rebind(sprite);
     } catch (e) { dbg({ error: String(e) }); }
   }
 });
