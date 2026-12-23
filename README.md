@@ -2,7 +2,7 @@
 
 Multi-skin support for Darkest Dungeon (2016, Red Hook Studios) with **per-skin Spine skeletons** - skins can ship their own `.skel`/`.atlas` instead of being limited to texture swaps.
 
-Status: **prototype works for hero skin display** (native Linux build, Frida hooks). Monster multi-skin is designed but not yet implemented.
+Status: **prototype works for hero skins** (native Linux build, Frida hooks): each skin uses its own skeleton for idle and walk when it ships one, base skeleton otherwise, without affecting other heroes. Known gaps: no immediate animation rebind on skin switch, and Xelsword's character-panel preview is vertically flipped. Monster multi-skin is designed but not yet implemented.
 
 ## The problem
 
