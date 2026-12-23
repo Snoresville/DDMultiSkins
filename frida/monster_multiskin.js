@@ -35,6 +35,7 @@ const SKINS = {
   skeleton_common: skinSet("skeleton_common"),
   cultist_witch: skinSet("cultist_witch"),
   cultist_brawler: skinSet("cultist_brawler"),
+  skeleton_arbalist: skinSet("skeleton_arbalist"),
 };
 const appended = {};
 const rebuilds = []; // { sprite, stateIndex, handle, path }

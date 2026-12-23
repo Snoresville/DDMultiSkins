@@ -225,3 +225,5 @@
 [hook] {'step': 'skins-appended', 'class': 'cultist_witch', 'oldCount': 0, 'newCount': 6}
 [hook] {'monster': 'cultist_witch', 'skins': 6, 'applied': 1, 'path': 'monsters/cultist_witch/zz_cultist_witch_E//'}
 [hook] {'monsterError': 'Error: access violation accessing 0x4'}
+[hook] {'monster': 'skeleton_common', 'skins': 6, 'applied': 3, 'path': 'monsters/skeleton_common/zz_skeleton_common_G//'}
+[hook] {'monsterError': 'Error: access violation accessing 0x4'}

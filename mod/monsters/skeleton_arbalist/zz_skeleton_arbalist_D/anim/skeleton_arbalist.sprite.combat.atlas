@@ -1,0 +1,188 @@
+
+skeleton_arbalist.sprite.combat.png
+size: 1861,212
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+ArmLeft
+  rotate: false
+  xy: 1629, 8
+  size: 49, 43
+  orig: 49, 43
+  offset: 0, 0
+  index: -1
+ArmLeftBack
+  rotate: true
+  xy: 1253, 31
+  size: 179, 194
+  orig: 179, 194
+  offset: 0, 0
+  index: -1
+ArmRightBack
+  rotate: true
+  xy: 1022, 6
+  size: 85, 87
+  orig: 85, 87
+  offset: 0, 0
+  index: -1
+ArmRightFront
+  rotate: false
+  xy: 1449, 10
+  size: 138, 54
+  orig: 138, 54
+  offset: 0, 0
+  index: -1
+BreastLeft
+  rotate: true
+  xy: 1189, 26
+  size: 65, 56
+  orig: 65, 56
+  offset: 0, 0
+  index: -1
+BreastRight
+  rotate: false
+  xy: 1716, 3
+  size: 65, 52
+  orig: 65, 52
+  offset: 0, 0
+  index: -1
+BreastsClothed
+  rotate: true
+  xy: 1801, 96
+  size: 114, 58
+  orig: 114, 58
+  offset: 0, 0
+  index: -1
+EyeLeft
+  rotate: false
+  xy: 1589, 26
+  size: 38, 38
+  orig: 38, 38
+  offset: 0, 0
+  index: -1
+EyeRight
+  rotate: true
+  xy: 361, 15
+  size: 53, 38
+  orig: 53, 38
+  offset: 0, 0
+  index: -1
+EyeShadowLeft
+  rotate: false
+  xy: 771, 5
+  size: 27, 22
+  orig: 27, 22
+  offset: 0, 0
+  index: -1
+EyeShadowRight
+  rotate: true
+  xy: 1680, 10
+  size: 41, 24
+  orig: 41, 24
+  offset: 0, 0
+  index: -1
+GorgetBack
+  rotate: false
+  xy: 699, 3
+  size: 70, 24
+  orig: 70, 24
+  offset: 0, 0
+  index: -1
+GorgetFront
+  rotate: false
+  xy: 1716, 57
+  size: 75, 34
+  orig: 75, 34
+  offset: 0, 0
+  index: -1
+HairBack
+  rotate: false
+  xy: 404, 8
+  size: 180, 103
+  orig: 180, 103
+  offset: 0, 0
+  index: -1
+HairLeft
+  rotate: true
+  xy: 919, 23
+  size: 68, 101
+  orig: 68, 101
+  offset: 0, 0
+  index: -1
+HairMid
+  rotate: true
+  xy: 1631, 53
+  size: 38, 83
+  orig: 38, 83
+  offset: 0, 0
+  index: -1
+HairRight
+  rotate: true
+  xy: 812, 16
+  size: 75, 105
+  orig: 75, 105
+  offset: 0, 0
+  index: -1
+Head
+  rotate: false
+  xy: 1111, 7
+  size: 76, 84
+  orig: 76, 84
+  offset: 0, 0
+  index: -1
+HelmetFront
+  rotate: false
+  xy: 1449, 66
+  size: 180, 144
+  orig: 180, 144
+  offset: 0, 0
+  index: -1
+LegLeft
+  rotate: true
+  xy: 2, 70
+  size: 140, 400
+  orig: 140, 400
+  offset: 0, 0
+  index: -1
+LegRight
+  rotate: true
+  xy: 842, 93
+  size: 117, 409
+  orig: 117, 409
+  offset: 0, 0
+  index: -1
+Quiver
+  rotate: true
+  xy: 586, 2
+  size: 109, 111
+  orig: 109, 111
+  offset: 0, 0
+  index: -1
+Torso
+  rotate: true
+  xy: 1631, 93
+  size: 117, 168
+  orig: 117, 168
+  offset: 0, 0
+  index: -1
+TorsoCloth
+  rotate: true
+  xy: 699, 29
+  size: 82, 111
+  orig: 82, 111
+  offset: 0, 0
+  index: -1
+Weapon
+  rotate: false
+  xy: 404, 113
+  size: 436, 97
+  orig: 436, 97
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: false
+  xy: 2, 5
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

@@ -1,0 +1,20 @@
+
+skeleton_arbalist.sprite.dead.png
+size: 395,306
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+dead
+  rotate: false
+  xy: 2, 67
+  size: 391, 237
+  orig: 391, 237
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: false
+  xy: 2, 2
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

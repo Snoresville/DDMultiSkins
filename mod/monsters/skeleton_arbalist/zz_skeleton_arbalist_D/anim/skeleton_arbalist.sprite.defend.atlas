@@ -1,0 +1,20 @@
+
+skeleton_arbalist.sprite.defend.png
+size: 1584,665
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+defend
+  rotate: true
+  xy: 2, 2
+  size: 661, 1515
+  orig: 661, 1515
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 1519, 306
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

@@ -1,0 +1,20 @@
+
+skeleton_arbalist.sprite.attack_crossbow.png
+size: 1400,942
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack_crossbow
+  rotate: true
+  xy: 2, 2
+  size: 938, 1331
+  orig: 938, 1331
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 1335, 583
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1
