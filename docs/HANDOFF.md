@@ -119,6 +119,14 @@ The earlier runtime panel probe could not identify the field `SpineSprite::Updat
 - The character-panel preview sprite (`UI::Panel::CharacterDisplay`, a separate 1-state SpineSprite not attached to an Actor) is rebuilt from the skin's idle skeleton in `SpineSprite::OverrideAtlasTextures`; the double-`anim/` in the path passed to that function must be normalized before building the skin path.
 - Verified in the running game: initial load, full palette cycle, save reload, and the inspect panel all keep each skin on its respective skeleton, including Xelsword upright in the panel.
 
+## Skin count / naming experiment (2026-12-24)
+
+Added candidate skin folders to `mod/heroes/crusader/`: `zz_crusader_Z`, `zz_crusader_Q`, `zz_crusader_T` (valid single-uppercase-letter names, copies of `zz_crusader_E`) plus invalid ones: `zz_crusader_AA`, `zz_crusader_x`, `zz_crusader_1`, `zz_crusader` (no letter). After a game restart none were discovered: the crusader skin list stayed at 10 entries (vanilla A-D + `zz_crusader_E`, `zz_crusader_H`, `zz_ll_crusader_A/B`, `zz_snores_crusader_F/G`).
+
+- Binary string `heroes/%s/%s_%c/anim/` (file offset `0x146136d`) shows the engine builds skin anim paths as `<class>/<name>_%c/anim/`, i.e. the folder name is expected to end with a single `%c` character.
+- No hard cap of 26 is visible in the palette cycling code: the palette lambda (`0x11cda90`) does `index+1` and wraps modulo the discovered count (`cmp count; cmovl`), so the limit is whatever the discovery produces.
+- Open: what makes a folder discoverable beyond the name (all observed accepted names contain the class name as a substring and a single uppercase letter suffix; my test names also had that shape yet were rejected, so an additional registration step is likely missing).
+
 ## Next steps
 
 1. Retire the superseded pieces: `stage1_append_skel.js` and `prefer_skin_group.js` are no longer loaded by `launch_dd.py`; decide whether to delete them or keep them as reference.
