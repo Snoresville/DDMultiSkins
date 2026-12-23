@@ -106,6 +106,16 @@ Class data (`ActorClass`):
 - **Resource-id matching** covered only the idle skeleton in the combat sprite; the per-sprite seed was added to cover the rest.
 - Monster multi-skin is verified for texture-level skins; combining it with per-skin monster skeletons is not yet tested.
 
+## Open question at handoff (active-state index)
+
+Runtime panel probe (Frida, 2026-12-23) on a crusader display sprite:
+
+- On every palette click `SpineSprite::OverrideAtlasTextures` runs twice: once on the 28-state actor sprite and once on a 2-state display sprite.
+- The 2-state sprite holds the base idle skeleton and the appended Xelsword idle skeleton (different `skelData` pointers), so the skin skeleton is present.
+- `SpineSprite::Update` (`0xa74cc0`) updates/applies exactly one state: it reads an index, scales it by `0x30`, then calls `spSkeleton_update`, `spAnimationState_update` and `spAnimationState_apply` on that element's `+0x10` skeleton and `+0x18` animation state.
+- Reading the candidate index field (`sprite+0x18`) returned implausible 64-bit values, so the field width/offset is not yet confirmed. Switching back to the base skin does work today; switching to the skin skeleton does not.
+- Next: hook `spSkeleton_update` and match the skeleton pointer it receives against the state vector's `+0x10` pointers to identify the real active-state field, then write it the way `SetAnimation` does.
+
 ## Next steps
 
 1. Verify the monster skin scan: after a restart, check `logs/launcher.log` for `monster: skeleton_common, skins: N` and whether the skeleton renders tinted in the ruins.
