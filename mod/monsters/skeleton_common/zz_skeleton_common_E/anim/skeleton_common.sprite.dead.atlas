@@ -1,0 +1,55 @@
+
+skeleton_common.sprite.dead.png
+size: 537,1001
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+j
+  rotate: true
+  xy: 2, 153
+  size: 136, 507
+  orig: 139, 514
+  offset: 1, 4
+  index: -1
+s
+  rotate: true
+  xy: 456, 507
+  size: 53, 61
+  orig: 56, 63
+  offset: 1, 1
+  index: -1
+sd
+  rotate: false
+  xy: 519, 496
+  size: 5, 64
+  orig: 7, 66
+  offset: 1, 1
+  index: -1
+st
+  rotate: false
+  xy: 2, 291
+  size: 452, 708
+  orig: 456, 711
+  offset: 2, 1
+  index: -1
+wb
+  rotate: false
+  xy: 2, 2
+  size: 226, 149
+  orig: 230, 151
+  offset: 1, 1
+  index: -1
+y
+  rotate: true
+  xy: 456, 395
+  size: 110, 20
+  orig: 127, 47
+  offset: 4, 12
+  index: -1
+y2
+  rotate: true
+  xy: 456, 562
+  size: 437, 79
+  orig: 499, 140
+  offset: 13, 7
+  index: -1

@@ -1,0 +1,20 @@
+
+cultist_witch.sprite.attack_pull.png
+size: 766,361
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack_pull
+  rotate: true
+  xy: 2, 28
+  size: 331, 697
+  orig: 331, 697
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 701, 2
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

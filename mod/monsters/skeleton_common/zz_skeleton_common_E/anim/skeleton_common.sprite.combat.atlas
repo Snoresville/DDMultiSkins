@@ -1,0 +1,209 @@
+
+skeleton_common.sprite.combat.png
+size: 694,1043
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+jian
+  rotate: false
+  xy: 2, 658
+  size: 613, 383
+  orig: 616, 386
+  offset: 2, 1
+  index: -1
+jirpu
+  rotate: true
+  xy: 540, 63
+  size: 40, 53
+  orig: 45, 60
+  offset: 3, 4
+  index: -1
+kult
+  rotate: false
+  xy: 292, 14
+  size: 84, 104
+  orig: 87, 106
+  offset: 2, 1
+  index: -1
+shadow
+  rotate: false
+  xy: 202, 569
+  size: 478, 87
+  orig: 545, 193
+  offset: 14, 47
+  index: -1
+shenti
+  rotate: false
+  xy: 2, 257
+  size: 198, 399
+  orig: 200, 402
+  offset: 1, 2
+  index: -1
+tou
+  rotate: false
+  xy: 202, 331
+  size: 233, 236
+  orig: 235, 239
+  offset: 1, 1
+  index: -1
+weiba
+  rotate: false
+  xy: 450, 72
+  size: 88, 37
+  orig: 90, 41
+  offset: 1, 2
+  index: -1
+weiba4
+  rotate: false
+  xy: 537, 11
+  size: 51, 50
+  orig: 53, 52
+  offset: 1, 1
+  index: -1
+weiba4(2)
+  rotate: false
+  xy: 649, 59
+  size: 41, 44
+  orig: 43, 46
+  offset: 1, 1
+  index: -1
+weiba5
+  rotate: false
+  xy: 595, 59
+  size: 52, 44
+  orig: 54, 46
+  offset: 1, 1
+  index: -1
+weiba6
+  rotate: true
+  xy: 378, 2
+  size: 47, 51
+  orig: 49, 53
+  offset: 1, 1
+  index: -1
+weiba6(2)
+  rotate: false
+  xy: 590, 15
+  size: 46, 42
+  orig: 49, 45
+  offset: 2, 2
+  index: -1
+weiba_6
+  rotate: true
+  xy: 431, 2
+  size: 47, 42
+  orig: 49, 44
+  offset: 1, 1
+  index: -1
+weigu
+  rotate: false
+  xy: 139, 8
+  size: 75, 74
+  orig: 77, 77
+  offset: 1, 2
+  index: -1
+weigu(2)
+  rotate: false
+  xy: 216, 7
+  size: 74, 75
+  orig: 76, 77
+  offset: 1, 1
+  index: -1
+weigu3
+  rotate: false
+  xy: 378, 51
+  size: 70, 67
+  orig: 73, 69
+  offset: 2, 1
+  index: -1
+weigu3(2)
+  rotate: true
+  xy: 475, 5
+  size: 65, 60
+  orig: 67, 62
+  offset: 1, 1
+  index: -1
+you
+  rotate: false
+  xy: 452, 111
+  size: 110, 113
+  orig: 114, 115
+  offset: 2, 1
+  index: -1
+youdabi
+  rotate: false
+  xy: 437, 359
+  size: 138, 208
+  orig: 140, 210
+  offset: 1, 1
+  index: -1
+youdatui
+  rotate: false
+  xy: 577, 345
+  size: 105, 222
+  orig: 107, 225
+  offset: 1, 1
+  index: -1
+youjiao
+  rotate: false
+  xy: 139, 84
+  size: 145, 143
+  orig: 147, 145
+  offset: 1, 1
+  index: -1
+youshoubi
+  rotate: false
+  xy: 563, 228
+  size: 115, 115
+  orig: 117, 117
+  offset: 1, 1
+  index: -1
+youxiaotui
+  rotate: false
+  xy: 617, 809
+  size: 75, 232
+  orig: 77, 235
+  offset: 1, 2
+  index: -1
+zuodatui
+  rotate: false
+  xy: 2, 12
+  size: 135, 243
+  orig: 137, 245
+  offset: 1, 1
+  index: -1
+zuoj
+  rotate: true
+  xy: 286, 120
+  size: 107, 164
+  orig: 115, 166
+  offset: 7, 1
+  index: -1
+zuokulou
+  rotate: false
+  xy: 564, 105
+  size: 93, 121
+  orig: 95, 123
+  offset: 1, 1
+  index: -1
+zuoshou2
+  rotate: false
+  xy: 453, 226
+  size: 108, 131
+  orig: 113, 136
+  offset: 1, 4
+  index: -1
+zuoxiaobi
+  rotate: true
+  xy: 617, 678
+  size: 129, 65
+  orig: 132, 67
+  offset: 1, 1
+  index: -1
+zuoxiaotui
+  rotate: true
+  xy: 202, 229
+  size: 100, 249
+  orig: 102, 252
+  offset: 1, 2
+  index: -1

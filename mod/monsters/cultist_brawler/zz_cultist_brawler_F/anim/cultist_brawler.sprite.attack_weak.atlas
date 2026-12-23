@@ -1,0 +1,20 @@
+
+cultist_brawler.sprite.attack_weak.png
+size: 684,490
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack_weak
+  rotate: true
+  xy: 2, 2
+  size: 486, 615
+  orig: 486, 615
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 619, 131
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

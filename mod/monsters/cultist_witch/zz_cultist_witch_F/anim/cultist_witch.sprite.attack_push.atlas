@@ -1,0 +1,20 @@
+
+cultist_witch.sprite.attack_push.png
+size: 771,409
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack_push
+  rotate: true
+  xy: 2, 2
+  size: 405, 702
+  orig: 405, 702
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 706, 50
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1
