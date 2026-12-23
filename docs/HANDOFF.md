@@ -116,6 +116,12 @@ Runtime panel probe (Frida, 2026-12-23) on a crusader display sprite:
 - Reading the candidate index field (`sprite+0x18`) returned implausible 64-bit values, so the field width/offset is not yet confirmed. Switching back to the base skin does work today; switching to the skin skeleton does not.
 - Next: hook `spSkeleton_update` and match the skeleton pointer it receives against the state vector's `+0x10` pointers to identify the real active-state field, then write it the way `SetAnimation` does.
 
+## Reload behaviour (2026-12-23)
+
+- Monster skins (in-place SpineData rebuild at spawn) survive save reloads and use their own skeleton animations. This is the robust pattern.
+- Hero Xelsword skin after a save reload still renders the base idle even though the validation records report `sel: true, chosenH: true, ok: true`. The lookup is correct; what is drawn/updated for the UI display sprite is not the state the lookup selected.
+- Suggested next step for heroes: apply the same spawn/restore-time in-place rebuild at `Hero::Restore` / `Hero::LoadAssetsInternal` instead of rebinding lazily from the palette hook.
+
 ## Next steps
 
 1. Verify the monster skin scan: after a restart, check `logs/launcher.log` for `monster: skeleton_common, skins: N` and whether the skeleton renders tinted in the ruins.
