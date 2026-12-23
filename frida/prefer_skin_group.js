@@ -37,16 +37,25 @@ const isHState = {};   // SpineData ptr -> bool
 const selectedH = {};  // sprite ptr -> bool
 const savedRoot = {};  // sprite ptr -> { root, bytes }
 const groupOfData = {}; // spSkeletonData ptr -> bool isH
+const seeded = {};     // sprite ptr -> bool
 
 let inSetAnim = false;
 let inNested = false;
 let curSelectedH = false;
-let curHData = null;
+let curHDataList = [];
 
 function stateCount(sprite) {
   const begin = sprite.add(0x20).readPointer();
   const end = sprite.add(0x28).readPointer();
   return { begin, count: end.sub(begin).toInt32() / 0x30 };
+}
+function rootScale(state) {
+  try {
+    const skel = state.add(0x10).readPointer();
+    if (skel.isNull()) return 0;
+    const root = skel.add(0x18).readPointer();
+    return root.isNull() ? 0 : root.add(0x48).readFloat();
+  } catch (e) { return 0; }
 }
 function classify(state) {
   try {
@@ -55,12 +64,28 @@ function classify(state) {
     if (hSd && sd.equals(hSd)) return true;
     const key = sd.toString();
     if (isHState[key] !== undefined) return isHState[key];
-    const skel = state.add(0x10).readPointer();
-    if (skel.isNull()) return false;
-    const root = skel.add(0x18).readPointer();
-    if (root.isNull()) return false;
-    return root.add(0x48).readFloat() < 0;
+    return rootScale(state) < 0;
   } catch (e) { return false; }
+}
+// Classify once per sprite from creation order (base half, then skin half),
+// corrected when the root-scale fingerprint says the halves are inverted.
+function seed(sprite) {
+  const key = sprite.toString();
+  if (seeded[key]) return;
+  const { begin, count } = stateCount(sprite);
+  if (count < 2 || (count % 2) !== 0) return;
+  const half = count / 2;
+  let firstNeg = 0, secondNeg = 0;
+  for (let i = 0; i < count; i++) {
+    if (rootScale(begin.add(i * 0x30)) < 0) { if (i < half) firstNeg++; else secondNeg++; }
+  }
+  const hIsSecond = firstNeg <= secondNeg;
+  for (let i = 0; i < count; i++) {
+    const sd = begin.add(i * 0x30 + 8).readPointer();
+    if (!sd.isNull()) isHState[sd.toString()] = hIsSecond ? (i >= half) : (i < half);
+  }
+  seeded[key] = true;
+  send({ step: "seeded", count, half, firstNeg, secondNeg, hIsSecond });
 }
 
 // Suppress the wrong skeleton during animation lookup.
@@ -72,10 +97,15 @@ Interceptor.attach(va(0x1250120), { // spSkeletonData_findAnimation
       const isH = groupOfData[this.data.toString()];
       if (isH === undefined) return;
       if (!curSelectedH && isH) { retval.replace(ptr(0)); return; }
-      if (curSelectedH && !isH && curHData && !curHData.isNull()) {
+      if (curSelectedH && !isH) {
         inNested = true;
         let found = null;
-        try { found = FindAnim(curHData, this.name); } finally { inNested = false; }
+        try {
+          for (const data of curHDataList) {
+            found = FindAnim(data, this.name);
+            if (found && !found.isNull()) break;
+          }
+        } finally { inNested = false; }
         if (found && !found.isNull()) retval.replace(ptr(0));
       }
     } catch (e) {}
@@ -86,9 +116,10 @@ Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
   onEnter(args) {
     try {
       const sprite = args[0];
+      seed(sprite);
       inSetAnim = true;
       curSelectedH = selectedH[sprite.toString()] === true;
-      curHData = null;
+      curHDataList = [];
       const { begin, count } = stateCount(sprite);
       for (let i = 0; i < count; i++) {
         const st = begin.add(i * 0x30);
@@ -98,7 +129,7 @@ Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
         if (data.isNull()) continue;
         const isH = classify(st);
         groupOfData[data.toString()] = isH;
-        if (isH && !curHData) curHData = data;
+        if (isH) curHDataList.push(data);
       }
     } catch (e) {}
   },
@@ -152,4 +183,4 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
     } catch (e) { send({ step: "skinHookError", error: String(e) }); }
   }
 });
-send({ status: "prefer_skin_group armed (v5 lookup suppression)" });
+send({ status: "prefer_skin_group armed (v6 lookup suppression, all H skeletons)" });
