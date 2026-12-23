@@ -28,8 +28,9 @@ Interceptor.attach(va(0xf3cae0), { // Monster::SetMonsterClass(ActorClassChange:
       const end = cls.add(0x608).readPointer();
       const count = end.sub(begin).toInt32() / 512;
       if (count <= 0) return;
-      SetColour(actor, 0);
-      dbg({ monster: text(cls.add(0x48), 64), skins: count, first: text(begin, 512), applied: 0 });
+      const index = Math.floor(Math.random() * count);
+      SetColour(actor, index);
+      dbg({ monster: text(cls.add(0x48), 64), skins: count, applied: index, path: text(begin.add(index * 512), 512) });
     } catch (e) { dbg({ monsterError: String(e) }); }
   }
 });
