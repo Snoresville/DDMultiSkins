@@ -25,6 +25,8 @@ const GetRes = new NativeFunction(va(0xc44c60), "pointer", ["pointer", "pointer"
 const SetAnim = new NativeFunction(va(0xa74b30), "int", ["pointer", "pointer", "int", "int"]);
 const GetAnimName = new NativeFunction(va(0xa75ed0), "pointer", ["pointer"]);
 const FindAnim = new NativeFunction(va(0x1250120), "pointer", ["pointer", "pointer"]);
+const AnimSet = new NativeFunction(va(0x124d480), "void", ["pointer", "int", "pointer", "int"]);
+const SpriteUpdate = new NativeFunction(va(0xa74cc0), "void", ["pointer", "float"]);
 
 const handleBuf = Memory.alloc(16); handleBuf.writeByteArray(new Uint8Array(16));
 const fnBuf = Memory.alloc(32); fnBuf.writeByteArray(new Uint8Array(32));
@@ -83,6 +85,39 @@ function seedForSprite(sprite) {
   }
   spriteSeeded[key] = true;
   dbg({ step: "seeded", count, half, firstNeg, secondNeg, hIsSecond });
+}
+// Force a rebind even when the requested animation is already current:
+// pick the state that should answer, set the animation on it directly, and
+// mirror the bookkeeping SpineSprite::SetAnimation does on success.
+function forceRebind(sprite) {
+  try {
+    const name = GetAnimName(sprite);
+    if (!name || name.isNull()) return;
+    const sel = selectedH[sprite.toString()] === true;
+    const { begin, count } = stateCount(sprite);
+    let targetIdx = -1, anim = null;
+    for (let pass = 0; pass < 2 && targetIdx < 0; pass++) {
+      const wantH = sel ? (pass === 0) : (pass === 1);
+      for (let i = 0; i < count; i++) {
+        const st = begin.add(i * 0x30);
+        if (isHState(st) !== wantH) continue;
+        const skel = st.add(0x10).readPointer();
+        if (skel.isNull()) continue;
+        const data = skel.readPointer();
+        if (data.isNull()) continue;
+        const a = FindAnim(data, name);
+        if (a && !a.isNull()) { targetIdx = i; anim = a; break; }
+      }
+    }
+    if (targetIdx < 0) { dbg({ rebind: "not-found", anim: text(name, 64), sel }); return; }
+    const animState = begin.add(targetIdx * 0x30 + 0x18).readPointer();
+    AnimSet(animState, 0, anim, 1);
+    sprite.add(0x18).writeU64(targetIdx);
+    sprite.writePointer(anim);
+    sprite.add(0x10).writePointer(ptr(0));
+    SpriteUpdate(sprite, 0);
+    dbg({ rebind: "done", anim: text(name, 64), sel, idx: targetIdx });
+  } catch (e) { dbg({ rebindError: String(e) }); }
 }
 
 // Record resource ids that come from H paths.
@@ -184,10 +219,7 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
           delete savedRoot[key];
         }
       }
-      try {
-        const animName = GetAnimName(sprite);
-        if (animName && !animName.isNull()) SetAnim(sprite, animName, 1, 0);
-      } catch (e) {}
+      forceRebind(sprite);
       // Panel-only flip compensation.
       const sc = stateCount(sprite);
       if (selectedH[key] && sc.count <= PANEL_MAX_STATES) {
