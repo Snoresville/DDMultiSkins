@@ -147,6 +147,14 @@ Verified in the running game: initial load, palette switching to Xelsword, save 
 
 Verified in the log: crusader's 9 fx paths are rewritten to the selected skin's `fx/` folder for `zz_crusader_H`, `zz_crusader_I`, `rosaura_crusader_A` and `rosaura_crusader_B`. Visual verification inside a raid is still pending.
 
+## Planned goal: random town NPC character art on town enter
+
+Town building NPCs are static PNGs, not Spine skeletons (see above). Goal (user proposal, not implemented):
+- For each building, provide a folder with the **exact same name** as the character texture (e.g. `campaign/town/buildings/blacksmith/blacksmith.character.png/` and/or `blacksmith.dd.character.png/`) containing user-supplied PNGs with arbitrary filenames.
+- On entering town, pick one PNG uniformly at random from that folder for each character texture and use it in place of the original.
+- Equal probability per file (uniform random over the folder's PNG list).
+- Implementation route: discover the files at load/town-enter, then swap the `ResourceEntry+0x8` `Resource*` of the class-root character texture to the chosen PNG's `Resource*` (the same mechanism as `swapClassTextures`), triggered on town enter / `TownController` activation. Animated `.skel` for town NPCs is explicitly out of scope for this mod.
+
 ## Next steps
 
 1. Retire the superseded pieces: `stage1_append_skel.js` and `prefer_skin_group.js` are no longer loaded by `launch_dd.py`; decide whether to delete them or keep them as reference.
