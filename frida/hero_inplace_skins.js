@@ -47,6 +47,7 @@ function sm() { return ptr(0x1d895f0).readPointer(); }
 const PANEL_MAX_STATES = 6;
 const heroClasses = {};   // ActorClass ptr -> true
 const actorSprite = {};   // SpineSprite ptr -> true (belongs to a Hero actor)
+const curSkinRootByClass = {}; // className -> skin root path (or null)
 const existence = {};     // path -> bool
 const originals = {};     // spriteKey:slot -> { res, id, rootBytes }
 const pending = [];       // { sprite, slot, handle, path, flip }
@@ -67,6 +68,19 @@ function handleFor(path) {
 }
 function normRoot(path) {
   return path.replace(/\/+/g, "/").replace(/\/+$/, "");
+}
+// If path is a class-root fx .skel path, redirect it to the selected skin's
+// fx path when the skin provides that file; otherwise leave it alone.
+function rewriteSpineDataPath(path) {
+  const m = /^heroes\/([^\/]+)\/fx\/(.+)$/.exec(path);
+  if (!m) return path;
+  const clsName = m[1];
+  const rel = m[2];
+  const root = curSkinRootByClass[clsName];
+  if (!root) return path;
+  const skinPath = normRoot(root) + "/fx/" + rel;
+  if (!fileExists(skinPath)) return path;
+  return skinPath;
 }
 function stateCount(sprite) {
   const begin = sprite.add(0x20).readPointer();
@@ -260,6 +274,8 @@ Interceptor.attach(va(0xd70670), { // Actor::SetColourVariation
       if (cls.isNull()) return;
       const isHero = isHeroClass(cls);
       const ckey = cls.toString();
+      // Track the selected skin's root for this class so fx path rewrites work.
+      try { curSkinRootByClass[text(cls.add(0x48), 64)] = skinRootAt(cls, index); } catch (e) {}
       const sprite = actor.add(0x10e0).readPointer();
       if (!seenClass[ckey]) seenClass[ckey] = 0;
       if (seenClass[ckey] < 40) {
@@ -314,6 +330,20 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
       if (n <= 3) dbg({ m: "panel", sprite: skey, idle, exists, pending: pending.length, applied });
       rebind(sprite);
     } catch (e) { dbg({ panelError: String(e) }); }
+  }
+});
+
+// Redirect class-root fx .skel loads to the selected skin's fx path when
+// the skin provides that file.
+Interceptor.attach(va(0xa691d0), { // new_SpineData_FromFile
+  onEnter(args) {
+    try {
+      const s = text(args[1], 512);
+      if (s) {
+        const r = rewriteSpineDataPath(s);
+        if (r !== s) args[1] = Memory.allocUtf8String(r);
+      }
+    } catch (e) {}
   }
 });
 send({ status: "hero_inplace_skins armed (in-place SpineData rebuild)" });

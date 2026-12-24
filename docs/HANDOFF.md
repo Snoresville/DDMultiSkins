@@ -127,6 +127,12 @@ Added candidate skin folders to `mod/heroes/crusader/`: `zz_crusader_Z`, `zz_cru
 - No hard cap of 26 is visible in the palette cycling code: the palette lambda (`0x11cda90`) does `index+1` and wraps modulo the discovered count (`cmp count; cmovl`), so the limit is whatever the discovery produces.
 - Open: what makes a folder discoverable beyond the name (all observed accepted names contain the class name as a substring and a single uppercase letter suffix; my test names also had that shape yet were rejected, so an additional registration step is likely missing).
 
+## Shared-resource per-skin selection (2026-12-24)
+
+`zz_crusader_H` now also carries the class's shared resources: `fx/*`, `icons_equip/*`, the `crusader.ability.*.png` icons and `crusader_guild_header.png`.
+
+Implemented (partial): class-root `fx/*.skel` loads (via `new_SpineData_FromFile`, addr `0xa691d0`) are redirected to the selected skin's `fx/` path when the skin provides that file (`rewriteSpineDataPath` + interceptor on `0xa691d0`). Not yet implemented: the fx `.png`s (textures), `icons_equip/*`, ability icons and guild header, whose loaders (`new_Texture_FromFileImmediate`, etc.) still need to be identified.
+
 ## Next steps
 
 1. Retire the superseded pieces: `stage1_append_skel.js` and `prefer_skin_group.js` are no longer loaded by `launch_dd.py`; decide whether to delete them or keep them as reference.
