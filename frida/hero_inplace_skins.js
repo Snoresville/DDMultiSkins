@@ -70,6 +70,8 @@ function handleFor(path) {
 }
 const texHandles = {};  // class-root png path -> current 16-byte handle hex
 const origTexRes = {};  // class-root png path -> original Resource* pointer (string)
+const skelHandles = {}; // class-root fx .skel path -> current 16-byte handle hex
+const origSkelRes = {}; // class-root fx .skel path -> original Resource* pointer (string)
 function hexBytes(p, n) {
   try { const a = new Uint8Array(p.readByteArray(n)); let s = "";
     for (let i = 0; i < a.length; i++) s += ("0" + a[i].toString(16)).slice(-2);
@@ -89,50 +91,57 @@ function resourceEntry(handleHex) {
 }
 // OBTAINASync returns the current ResourceEntryHandle for path, so this keeps
 // up with ResourceManager entry rebuilds (e.g. after loading a save).
-function currentHandleBuf(path) {
+function currentHandleBuf(path, kind) {
   try {
     const h = Memory.alloc(16); h.writeByteArray(new Uint8Array(16));
-    TexLoad(h, Memory.allocUtf8String(path), 0);
+    if (kind === "skel") Load(h, Memory.allocUtf8String(path), 0, fnBuf);
+    else TexLoad(h, Memory.allocUtf8String(path), 0);
     return h;
   } catch (e) { return null; }
 }
-// Swap the Resource* inside the ResourceEntry for each class-root PNG that the
-// selected skin provides, so the game's existing handles render the skin's
-// textures. Restore the original when the skin has no copy.
+// Swap the Resource* inside the ResourceEntry for each recorded class-root
+// shared resource that the selected skin provides, so the game's existing
+// handles resolve to the skin's resource. Restore the original otherwise.
+function swapOneResource(path, clsName, rel, root, handles, origRes, kind, mgr) {
+  try {
+    // Re-resolve the handle: save reloads can rebuild the entry table.
+    const hClass = currentHandleBuf(path, kind);
+    if (!hClass) return;
+    const cur = hexBytes(hClass, 16);
+    if (!cur) return;
+    if (handles[path] !== cur) {
+      handles[path] = cur;
+      delete origRes[path];
+    }
+    const entry = resourceEntry(cur);
+    if (!entry) return;
+    const resPtr = entry.add(0x8);
+    if (!(path in origRes)) origRes[path] = resPtr.readPointer().toString();
+    const skinPath = normRoot(root) + "/" + rel;
+    let skinRes = null;
+    if (fileExists(skinPath)) {
+      const hSkin = currentHandleBuf(skinPath, kind);
+      if (hSkin) {
+        try { skinRes = GetRes(mgr, hSkin); } catch (e) {}
+      }
+    }
+    const target = (skinRes && !skinRes.isNull()) ? skinRes : ptr(origRes[path]);
+    if (!target.isNull()) resPtr.writePointer(target);
+    if (path.indexOf("guild_header") >= 0 || kind === "skel")
+      dbg({ m: "swapRes", path, skinPath, kind, swapped: !!(skinRes && !skinRes.isNull()), res: target.toString() });
+  } catch (e) { dbg({ m: "swapErr", path, err: String(e) }); }
+}
 function swapClassTextures(clsName) {
   const root = curSkinRootByClass[clsName];
   if (!root) return;
   const mgr = rm();
   for (const path in texHandles) {
-    try {
-      const m = /^heroes\/([^\/]+)\/(.+)$/.exec(path);
-      if (!m || m[1] !== clsName) continue;
-      // Re-resolve the handle: save reloads can rebuild the entry table.
-      const hClass = currentHandleBuf(path);
-      if (!hClass) continue;
-      const cur = hexBytes(hClass, 16);
-      if (!cur) continue;
-      if (texHandles[path] !== cur) {
-        texHandles[path] = cur;
-        delete origTexRes[path];
-      }
-      const entry = resourceEntry(cur);
-      if (!entry) continue;
-      const resPtr = entry.add(0x8);
-      if (!(path in origTexRes)) origTexRes[path] = resPtr.readPointer().toString();
-      const skinPath = normRoot(root) + "/" + m[2];
-      let skinRes = null;
-      if (fileExists(skinPath)) {
-        const hSkin = currentHandleBuf(skinPath);
-        if (hSkin) {
-          try { skinRes = GetRes(mgr, hSkin); } catch (e) {}
-        }
-      }
-      const target = (skinRes && !skinRes.isNull()) ? skinRes : ptr(origTexRes[path]);
-      if (!target.isNull()) resPtr.writePointer(target);
-      if (path.indexOf("guild_header") >= 0)
-        dbg({ m: "swapTex", path, skinPath, swapped: !!(skinRes && !skinRes.isNull()), res: target.toString() });
-    } catch (e) { dbg({ m: "swapErr", path, err: String(e) }); }
+    const m = /^heroes\/([^\/]+)\/(.+)$/.exec(path);
+    if (m && m[1] === clsName) swapOneResource(path, clsName, m[2], root, texHandles, origTexRes, "png", mgr);
+  }
+  for (const path in skelHandles) {
+    const m = /^heroes\/([^\/]+)\/(.+)$/.exec(path);
+    if (m && m[1] === clsName) swapOneResource(path, clsName, m[2], root, skelHandles, origSkelRes, "skel", mgr);
   }
 }
 function normRoot(path) {
@@ -404,6 +413,23 @@ Interceptor.attach(va(0xc49120), { // TextureFactory::CreateTexture(outHandle, p
       if (!this.out || !this.path) return;
       if (!/^heroes\/[^/]+\//.test(this.path) || this.path.indexOf("//") >= 0) return;
       if (!(this.path in texHandles)) texHandles[this.path] = hexBytes(this.out, 16);
+    } catch (e) {}
+  }
+});
+Interceptor.attach(va(0xa691d0), { // new_SpineData_FromFile(outHandle, path, bool, callback)
+  onEnter(args) {
+    this.out = args[0];
+    this.path = text(args[1], 512);
+  },
+  onLeave() {
+    try {
+      if (!this.out || !this.path) return;
+      if (!/^heroes\/[^/]+\//.test(this.path) || this.path.indexOf("//") >= 0) return;
+      if (!(this.path in skelHandles)) {
+        skelHandles[this.path] = hexBytes(this.out, 16);
+        if (this.path.indexOf("heroes/crusader/fx/") >= 0)
+          dbg({ m: "skelRec", path: this.path, h: skelHandles[this.path] });
+      }
     } catch (e) {}
   }
 });
