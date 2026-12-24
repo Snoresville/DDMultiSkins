@@ -68,7 +68,7 @@ function handleFor(path) {
   Load(h, Memory.allocUtf8String(path), 0, fnBuf);
   return h;
 }
-const texHandles = {};  // class-root png path -> 16-byte handle hex
+const texHandles = {};  // class-root png path -> current 16-byte handle hex
 const origTexRes = {};  // class-root png path -> original Resource* pointer (string)
 function hexBytes(p, n) {
   try { const a = new Uint8Array(p.readByteArray(n)); let s = "";
@@ -87,6 +87,15 @@ function resourceEntry(handleHex) {
   if (entry.add(0x114).readS32() !== gen) return null;
   return entry;
 }
+// OBTAINASync returns the current ResourceEntryHandle for path, so this keeps
+// up with ResourceManager entry rebuilds (e.g. after loading a save).
+function currentHandleBuf(path) {
+  try {
+    const h = Memory.alloc(16); h.writeByteArray(new Uint8Array(16));
+    TexLoad(h, Memory.allocUtf8String(path), 0);
+    return h;
+  } catch (e) { return null; }
+}
 // Swap the Resource* inside the ResourceEntry for each class-root PNG that the
 // selected skin provides, so the game's existing handles render the skin's
 // textures. Restore the original when the skin has no copy.
@@ -98,24 +107,32 @@ function swapClassTextures(clsName) {
     try {
       const m = /^heroes\/([^\/]+)\/(.+)$/.exec(path);
       if (!m || m[1] !== clsName) continue;
-      const entry = resourceEntry(texHandles[path]);
-      if (!entry) { dbg({ m: "swapStep", step: "noEntry", path, h: texHandles[path] }); continue; }
+      // Re-resolve the handle: save reloads can rebuild the entry table.
+      const hClass = currentHandleBuf(path);
+      if (!hClass) continue;
+      const cur = hexBytes(hClass, 16);
+      if (!cur) continue;
+      if (texHandles[path] !== cur) {
+        texHandles[path] = cur;
+        delete origTexRes[path];
+      }
+      const entry = resourceEntry(cur);
+      if (!entry) continue;
       const resPtr = entry.add(0x8);
       if (!(path in origTexRes)) origTexRes[path] = resPtr.readPointer().toString();
       const skinPath = normRoot(root) + "/" + m[2];
       let skinRes = null;
       if (fileExists(skinPath)) {
-        try {
-          const h = Memory.alloc(16); h.writeByteArray(new Uint8Array(16));
-          TexLoad(h, Memory.allocUtf8String(skinPath), 0);
-          skinRes = GetRes(mgr, h);
-        } catch (e) { dbg({ m: "swapStep", step: "loadErr", path, err: String(e) }); }
+        const hSkin = currentHandleBuf(skinPath);
+        if (hSkin) {
+          try { skinRes = GetRes(mgr, hSkin); } catch (e) {}
+        }
       }
       const target = (skinRes && !skinRes.isNull()) ? skinRes : ptr(origTexRes[path]);
       if (!target.isNull()) resPtr.writePointer(target);
       if (path.indexOf("guild_header") >= 0)
-        dbg({ m: "swapTex", path, skinPath, entry: entry.toString(), swapped: !!(skinRes && !skinRes.isNull()), res: target.toString() });
-    } catch (e) { dbg({ m: "swapStep", step: "loopErr", path, err: String(e) }); }
+        dbg({ m: "swapTex", path, skinPath, swapped: !!(skinRes && !skinRes.isNull()), res: target.toString() });
+    } catch (e) { dbg({ m: "swapErr", path, err: String(e) }); }
   }
 }
 function normRoot(path) {
@@ -378,6 +395,8 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
       // The path handed to OverrideAtlasTextures is already "<skin root>/anim/".
       let root = normRoot(path);
       if (/\/anim$/.test(root)) root = root.substring(0, root.length - 5);
+      // Panel preview may be created without a fresh SetColourVariation.
+      try { curSkinRootByClass[clsName] = root; swapClassTextures(clsName); } catch (e) {}
       const animRoot = root + "/anim/";
       const idle = animRoot + clsName + ".sprite.idle.skel";
       const exists = fileExists(idle);
@@ -401,7 +420,7 @@ Interceptor.attach(va(0xc49120), { // TextureFactory::CreateTexture(outHandle, p
     try {
       if (!this.out || !this.path) return;
       if (!/^heroes\/[^/]+\//.test(this.path) || this.path.indexOf("//") >= 0) return;
-      if (!(this.path in texHandles)) { texHandles[this.path] = hexBytes(this.out, 16); if (this.path.indexOf('guild_header') >= 0) dbg({ m: 'texRec', path: this.path, h: texHandles[this.path] }); }
+      if (!(this.path in texHandles)) texHandles[this.path] = hexBytes(this.out, 16);
     } catch (e) {}
   }
 });
