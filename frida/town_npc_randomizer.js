@@ -27,6 +27,7 @@ function rm() { return ptr(0x31d7c58).readPointer(); }
 let variants = (typeof TOWN_NPC_VARIANTS !== "undefined") ? TOWN_NPC_VARIANTS : {}; // building -> [folder, ...]
 let mode = (typeof TOWN_NPC_MODE !== "undefined") ? TOWN_NPC_MODE : "every_activation"; // "every_activation" | "once_per_visit"
 let lastTownInstance = null;
+let lastBuildingRoll = {}; // building -> timestamp (ms)
 let dbgCount = 0;
 function dbg(o) { if (dbgCount < 400) { dbgCount++; try { send(o); } catch (e) {} } }
 
@@ -63,9 +64,10 @@ const origRes = {}; // base character path -> original Resource* pointer (string
 
 // Pick a variant folder once per building, then apply it to both the regular
 // and .dd.character.png resources of that building.
-function rerollTownNpcs() {
+function rerollTownNpcs(onlyBuilding) {
   const mgr = rm();
   for (const building in variants) {
+    if (onlyBuilding && building !== onlyBuilding) continue;
     const opts = variants[building];
     if (!opts || !opts.length) continue;
     const folder = opts[Math.floor(Math.random() * opts.length)];
@@ -93,17 +95,19 @@ function rerollTownNpcs() {
   }
 }
 
-// TownController::TransitionTo(StateEnum, int): state 13 = STATE_ChooseBuilding
-// (town overview), 16 = STATE_Null; the building facility states are 4,5,6,7,9,10,11.
-const BUILDING_STATES = [4, 5, 6, 7, 9, 10, 11];
-Interceptor.attach(va(0xd189a0), { // TownController::TransitionTo
+// NoveltyTracker::visitBuilding(BuildingType const&): fired once when the
+// player clicks a building. args[1] is the building name string.
+Interceptor.attach(va(0xf6e6f0), { // NoveltyTracker::visitBuilding
   onEnter(args) {
     try {
       if (mode !== "on_building_enter") return;
-      const state = args[1].toInt32();
-      if (BUILDING_STATES.indexOf(state) < 0) return;
-      dbg({ m: "buildingEnter", state });
-      rerollTownNpcs();
+      const building = text(args[1], 64);
+      if (!building) return;
+      const now = Date.now();
+      if (lastBuildingRoll[building] && now - lastBuildingRoll[building] < 800) return;
+      lastBuildingRoll[building] = now;
+      dbg({ m: "buildingEnter", building });
+      rerollTownNpcs(building);
     } catch (e) { dbg({ m: "buildingErr", err: String(e) }); }
   }
 });
