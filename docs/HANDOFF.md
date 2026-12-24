@@ -147,13 +147,15 @@ Verified in the running game: initial load, palette switching to Xelsword, save 
 
 Verified in the log: crusader's 9 fx paths are rewritten to the selected skin's `fx/` folder for `zz_crusader_H`, `zz_crusader_I`, `rosaura_crusader_A` and `rosaura_crusader_B`. Visual verification inside a raid is still pending.
 
-## Planned goal: random town NPC character art on town enter
+## Town NPC character variant randomizer (2026-12-24)
 
-Town building NPCs are static PNGs, not Spine skeletons (see above). Goal (revised user proposal, not implemented):
-- Under each building's folder (`campaign/town/buildings/<building>/`), users add arbitrarily named subfolders — one per variant, e.g. the prototype's `ip_blacksmith/` and `od_blacksmith/`. Each variant folder holds the paired `blacksmith.character.png` and `blacksmith.dd.character.png`, keeping the regular and Darkest Dungeon art variants together.
-- On entering town, choose one variant folder uniformly at random for that building and use its character PNGs in place of the base ones. If no variant folders exist, keep the base `campaign/town/buildings/<building>/<building>.character.png` and `<building>.dd.character.png` (compatibility with older skin compilations).
-- Implementation route: discover the subfolders via the StorageManager / FileMatch API (not the game's fixed skin list, so arbitrary folder names work), then swap the `ResourceEntry+0x8` `Resource*` of both base character textures to the chosen folder's PNGs — the same mechanism as `swapClassTextures`, triggered on town enter. Animated `.skel` for town NPCs is explicitly out of scope for this mod.
-- Open details: re-roll once per town visit vs. every `TownController` activation; per-file fallback when a chosen folder omits one of the two PNGs.
+Town building NPCs are static PNGs, not Spine skeletons (see above). Implemented in `frida/town_npc_randomizer.js` + `launch_dd.py`:
+- Under `mod/campaign/town/buildings/<building>/`, users add arbitrarily named variant folders — one per variant, e.g. the prototype's `ip_blacksmith/` and `od_blacksmith/`. A folder only qualifies if it contains **both** `<building>.character.png` and `<building>.dd.character.png` (strict pairing; no partial variants).
+- `launch_dd.py` discovers qualifying folders on startup and injects the map plus `town_npc_reroll_mode` from `settings.json` into the hook source. Buildings with no qualifying folders keep the base files (compatibility with older skin compilations).
+- On `TownController::SetInputActive(true)` (`0xd186e0`), one folder is chosen uniformly at random per building and both base character `ResourceEntry+0x8` `Resource*` entries are swapped to that folder's PNGs (same mechanism as `swapClassTextures`).
+- `settings.json` -> `town_npc_reroll_mode`: `"every_activation"` (default, re-roll on every activation) or `"once_per_visit"` (re-roll only when `TownController::s_Instance` at `0x3650128` changes).
+- Verified in the log: blacksmith's regular and `.dd.` character PNGs swap together between `ip_blacksmith` and `od_blacksmith` with `ok: True` and zero hook errors. Visual confirmation in-game pending.
+- Animated `.skel` for town NPCs is explicitly out of scope for this mod.
 
 ## Next steps
 

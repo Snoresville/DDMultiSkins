@@ -27,8 +27,10 @@ REPO = os.path.dirname(os.path.abspath(__file__))
 HOOKS = [
     os.path.join(REPO, "frida", "hero_inplace_skins.js"),
     os.path.join(REPO, "frida", "monster_multiskin.js"),
+    os.path.join(REPO, "frida", "town_npc_randomizer.js"),
 ]
 LOG_PATH = os.path.join(REPO, "logs", "launcher.log")
+SETTINGS_PATH = os.path.join(REPO, "settings.json")
 
 _stop = False
 
@@ -110,6 +112,46 @@ def discover_monster_skins():
     return found
 
 
+def load_settings():
+    """Read optional launcher settings; defaults keep the prototype behaviour."""
+    defaults = {"town_npc_reroll_mode": "every_activation"}
+    try:
+        with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
+            import json
+            data = json.load(f)
+        if isinstance(data, dict):
+            defaults.update(data)
+    except (FileNotFoundError, ValueError, OSError):
+        pass
+    return defaults
+
+
+def discover_town_npc_variants():
+    """Find arbitrarily named town NPC character variant folders.
+
+    Returns {building: [folder, ...]} for subfolders that contain BOTH
+    <building>.character.png and <building>.dd.character.png, so regular and
+    Darkest Dungeon variants always switch together. Buildings with no complete
+    variant folders are omitted (the game's base files stay in use).
+    """
+    root = os.path.join(REPO, "mod", "campaign", "town", "buildings")
+    found = {}
+    if not os.path.isdir(root):
+        return found
+    for building in sorted(os.listdir(root)):
+        bdir = os.path.join(root, building)
+        if not os.path.isdir(bdir):
+            continue
+        pair = (building + ".character.png", building + ".dd.character.png")
+        for sub in sorted(os.listdir(bdir)):
+            sdir = os.path.join(bdir, sub)
+            if not os.path.isdir(sdir):
+                continue
+            if all(os.path.isfile(os.path.join(sdir, name)) for name in pair):
+                found.setdefault(building, []).append(sub)
+    return found
+
+
 def game_alive(pid):
     """True while the process exists and is not a zombie."""
     try:
@@ -162,14 +204,26 @@ def main():
     if not args.no_hooks:
         skins = discover_monster_skins()
         print(f"[launcher] discovered monster skins for {len(skins)} classes", flush=True)
+        npc_variants = discover_town_npc_variants()
+        settings = load_settings()
+        print(f"[launcher] town NPC variants: {npc_variants}; mode={settings.get('town_npc_reroll_mode')}", flush=True)
         for path in HOOKS:
             with open(path, "r", encoding="utf-8") as f:
                 source = f.read()
+            if os.path.basename(path) == "town_npc_randomizer.js":
+                import json
+                cfg = ("var TOWN_NPC_VARIANTS = " + json.dumps(npc_variants) + ";\n"
+                       "var TOWN_NPC_MODE = " + json.dumps(settings.get("town_npc_reroll_mode", "every_activation")) + ";\n")
+                source = cfg + source
             script = session.create_script(source, name=os.path.basename(path))
             script.on("message", on_message)
             script.load()
             try:
                 script.post({"type": "skins", "payload": skins})
+                script.post({"type": "town_npcs", "payload": {
+                    "variants": npc_variants,
+                    "mode": settings.get("town_npc_reroll_mode", "every_activation"),
+                }})
             except Exception:
                 pass
             print(f"[launcher] loaded {os.path.basename(path)}", flush=True)
