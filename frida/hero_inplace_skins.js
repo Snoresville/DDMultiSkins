@@ -138,23 +138,6 @@ function swapClassTextures(clsName) {
 function normRoot(path) {
   return path.replace(/\/+/g, "/").replace(/\/+$/, "");
 }
-// If path is a class-root path (e.g. "heroes/crusader/fx/x.skel" or
-// "heroes/crusader/icons_equip/x.png"), redirect it to the selected skin's
-// root when the skin provides that file; otherwise leave it alone.
-function rewriteSpineDataPath(path) {
-  // Only class-root paths (no "//" in them) are candidates; skin-rooted
-  // paths already carry the skin prefix.
-  if (path.indexOf("//") >= 0) return path;
-  const m = /^heroes\/([^\/]+)\/(.+)$/.exec(path);
-  if (!m) return path;
-  const clsName = m[1];
-  const rel = m[2];
-  const root = curSkinRootByClass[clsName];
-  if (!root) return path;
-  const skinPath = normRoot(root) + "/" + rel;
-  if (!fileExists(skinPath)) return path;
-  return skinPath;
-}
 function stateCount(sprite) {
   const begin = sprite.add(0x20).readPointer();
   const end = sprite.add(0x28).readPointer();

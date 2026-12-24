@@ -131,7 +131,13 @@ Added candidate skin folders to `mod/heroes/crusader/`: `zz_crusader_Z`, `zz_cru
 
 `zz_crusader_H` now also carries the class's shared resources: `fx/*`, `icons_equip/*`, the `crusader.ability.*.png` icons and `crusader_guild_header.png`.
 
-Implemented (partial): class-root `fx/*.skel` loads (via `new_SpineData_FromFile`, addr `0xa691d0`) are redirected to the selected skin's `fx/` path when the skin provides that file (`rewriteSpineDataPath` + interceptor on `0xa691d0`). Not yet implemented: the fx `.png`s (textures), `icons_equip/*`, ability icons and guild header, whose loaders (`new_Texture_FromFileImmediate`, etc.) still need to be identified.
+The game loads these shared resources once at class-load time under **class-root** paths (`heroes/<class>/...`) and holds their 16-byte `ResourceEntryHandle` for the lifetime of the class; it never re-loads them on a palette switch, nor does it resolve them via `Resource_Ref` or `Resource_Reload`.
+
+Final implementation in `frida/hero_inplace_skins.js`:
+- `TextureFactory::CreateTexture(outHandle, path, flags)` (`0xc49120`) is intercepted to record the class-root PNG paths and their initial handles.
+- On every skin change (`Actor::SetColourVariation`, and as a fallback `SpineSprite::OverrideAtlasTextures` for the panel), `swapClassTextures(clsName)` calls `CreateTexture(classPath)` to re-resolve the **current** `ResourceEntryHandle` (save reloads rebuild the ResourceManager entry table), resolves the `ResourceEntry` (`entries = *(rm()+0x68)`, stride `0x120`, generation at `+0x114`, `Resource*` at `+0x8`), loads the skin's copy via `CreateTexture(skinPath)` + `ResourceManager::GetResource`, and writes that `Resource*` into `entry+0x8`. Skins without a copy restore the originally recorded class `Resource*`.
+
+Verified in the running game: initial load, palette switching to Xelsword, save reload, and inspecting an already-Xelsword crusader all show Xelsword's guild header (and the other shared PNGs swap the same way).
 
 ## Next steps
 
