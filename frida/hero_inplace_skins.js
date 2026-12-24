@@ -69,16 +69,20 @@ function handleFor(path) {
 function normRoot(path) {
   return path.replace(/\/+/g, "/").replace(/\/+$/, "");
 }
-// If path is a class-root fx .skel path, redirect it to the selected skin's
-// fx path when the skin provides that file; otherwise leave it alone.
+// If path is a class-root path (e.g. "heroes/crusader/fx/x.skel" or
+// "heroes/crusader/icons_equip/x.png"), redirect it to the selected skin's
+// root when the skin provides that file; otherwise leave it alone.
 function rewriteSpineDataPath(path) {
-  const m = /^heroes\/([^\/]+)\/fx\/(.+)$/.exec(path);
+  // Only class-root paths (no "//" in them) are candidates; skin-rooted
+  // paths already carry the skin prefix.
+  if (path.indexOf("//") >= 0) return path;
+  const m = /^heroes\/([^\/]+)\/(.+)$/.exec(path);
   if (!m) return path;
   const clsName = m[1];
   const rel = m[2];
   const root = curSkinRootByClass[clsName];
   if (!root) return path;
-  const skinPath = normRoot(root) + "/fx/" + rel;
+  const skinPath = normRoot(root) + "/" + rel;
   if (!fileExists(skinPath)) return path;
   return skinPath;
 }
@@ -333,17 +337,25 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
   }
 });
 
-// Redirect class-root fx .skel loads to the selected skin's fx path when
-// the skin provides that file.
+// Redirect class-root path loads to the selected skin's root when the skin
+// provides that file: new_SpineData_FromFile (SpineData/.skel loads) and the
+// TextureFactory::CreateTexture / CreateTextureImmediate entry points (PNG
+// loads such as icons_equip, ability icons and the guild header).
+function rewriteLoaderArg(args) {
+  try {
+    if (!args[1]) return;
+    const s = text(args[1], 512);
+    if (!s) return;
+    const r = rewriteSpineDataPath(s);
+    if (r !== s) args[1] = Memory.allocUtf8String(r);
+  } catch (e) {}
+}
 Interceptor.attach(va(0xa691d0), { // new_SpineData_FromFile
-  onEnter(args) {
-    try {
-      const s = text(args[1], 512);
-      if (s) {
-        const r = rewriteSpineDataPath(s);
-        if (r !== s) args[1] = Memory.allocUtf8String(r);
-      }
-    } catch (e) {}
-  }
+  onEnter(args) { rewriteLoaderArg(args); }
 });
+for (const t of [0xc49120, 0xc49270]) {
+  Interceptor.attach(va(t), { // TextureFactory::CreateTexture / CreateTextureImmediate
+    onEnter(args) { rewriteLoaderArg(args); }
+  });
+}
 send({ status: "hero_inplace_skins armed (in-place SpineData rebuild)" });
