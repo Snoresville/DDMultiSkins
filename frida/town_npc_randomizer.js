@@ -93,15 +93,18 @@ function rerollTownNpcs() {
   }
 }
 
-Interceptor.attach(va(0xd18600), { // TownController::OnPanelChanged()
+// TownController::TransitionTo(StateEnum, int): state 13 = STATE_ChooseBuilding
+// (town overview), 16 = STATE_Null; the building facility states are 4,5,6,7,9,10,11.
+const BUILDING_STATES = [4, 5, 6, 7, 9, 10, 11];
+Interceptor.attach(va(0xd189a0), { // TownController::TransitionTo
   onEnter(args) {
     try {
       if (mode !== "on_building_enter") return;
-      const panel = args[0].add(0x1c).readS32(); // 0 = PANEL_Town, other = building/sub-panel
-      if (panel === 0) return;
-      dbg({ m: "panelEnter", panel });
+      const state = args[1].toInt32();
+      if (BUILDING_STATES.indexOf(state) < 0) return;
+      dbg({ m: "buildingEnter", state });
       rerollTownNpcs();
-    } catch (e) { dbg({ m: "panelErr", err: String(e) }); }
+    } catch (e) { dbg({ m: "buildingErr", err: String(e) }); }
   }
 });
 
