@@ -30,6 +30,7 @@ function text(p, max) {
 const mallocAddr = Module.findGlobalExportByName ? Module.findGlobalExportByName("malloc") : Module.getGlobalExportByName("malloc");
 const malloc = new NativeFunction(mallocAddr, "pointer", ["size_t"]);
 const Load = new NativeFunction(va(0xa691d0), "void", ["pointer", "pointer", "int", "pointer"]);
+const TexLoad = new NativeFunction(va(0xc49120), "pointer", ["pointer", "int"]);
 const GetRes = new NativeFunction(va(0xc44c60), "pointer", ["pointer", "pointer"]);
 const FileExists = new NativeFunction(va(0xa5fb20), "int", ["pointer", "int", "pointer"]);
 const SkeletonCreate = new NativeFunction(va(0x124f100), "pointer", ["pointer"]);
@@ -48,6 +49,8 @@ const PANEL_MAX_STATES = 6;
 const heroClasses = {};   // ActorClass ptr -> true
 const actorSprite = {};   // SpineSprite ptr -> true (belongs to a Hero actor)
 const curSkinRootByClass = {}; // className -> skin root path (or null)
+const classRootPaths = {};  // class-root shared resource paths (fx .skel, icons_equip, ability pngs, guild header) -> kind
+const loadedSkinPaths = {}; // skin-root paths already loaded from a skin
 const existence = {};     // path -> bool
 const originals = {};     // spriteKey:slot -> { res, id, rootBytes }
 const pending = [];       // { sprite, slot, handle, path, flip }
@@ -65,6 +68,31 @@ function handleFor(path) {
   const h = Memory.alloc(16); h.writeByteArray(new Uint8Array(16));
   Load(h, Memory.allocUtf8String(path), 0, fnBuf);
   return h;
+}
+function loadPngFromPath(path) {
+  try { TexLoad(Memory.allocUtf8String(path), 0); } catch (e) {}
+}
+// Once a skin is selected, load the shared resources from the skin's paths
+// for every recorded class-root path that the skin provides.
+function ensureSkinSharedResources() {
+  for (const path in classRootPaths) {
+    const m = /^heroes\/([^\/]+)\/(.+)$/.exec(path);
+    if (!m) continue;
+    const clsName = m[1];
+    const rel = m[2];
+    const root = curSkinRootByClass[clsName];
+    if (!root) continue;
+    const skinPath = normRoot(root) + "/" + rel;
+    if (!fileExists(skinPath)) continue;
+    if (loadedSkinPaths[skinPath]) continue;
+    loadedSkinPaths[skinPath] = true;
+    if (classRootPaths[path] === "skel") {
+      handleFor(skinPath);
+    } else {
+      loadPngFromPath(skinPath);
+    }
+    dbg({ m: "skinShared", path: skinPath, kind: classRootPaths[path] });
+  }
 }
 function normRoot(path) {
   return path.replace(/\/+/g, "/").replace(/\/+$/, "");
@@ -280,6 +308,8 @@ Interceptor.attach(va(0xd70670), { // Actor::SetColourVariation
       const ckey = cls.toString();
       // Track the selected skin's root for this class so fx path rewrites work.
       try { curSkinRootByClass[text(cls.add(0x48), 64)] = skinRootAt(cls, index); } catch (e) {}
+      // Load the selected skin's copies of the class shared resources.
+      try { ensureSkinSharedResources(); } catch (e) {}
       const sprite = actor.add(0x10e0).readPointer();
       if (!seenClass[ckey]) seenClass[ckey] = 0;
       if (seenClass[ckey] < 40) {
@@ -341,21 +371,44 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
 // provides that file: new_SpineData_FromFile (SpineData/.skel loads) and the
 // TextureFactory::CreateTexture / CreateTextureImmediate entry points (PNG
 // loads such as icons_equip, ability icons and the guild header).
-function rewriteLoaderArg(args) {
+function rewriteLoaderArg(args, kind) {
   try {
     if (!args[1]) return;
     const s = text(args[1], 512);
     if (!s) return;
+    // Record class-root shared resource paths so their skin copies can be
+    // loaded when a skin is selected.
+    if (s.indexOf("//") < 0 && /^heroes\/[^/]+\//.test(s)) classRootPaths[s] = kind;
     const r = rewriteSpineDataPath(s);
     if (r !== s) args[1] = Memory.allocUtf8String(r);
   } catch (e) {}
+  try { ensureSkinSharedResources(); } catch (e) {}
 }
 Interceptor.attach(va(0xa691d0), { // new_SpineData_FromFile
-  onEnter(args) { rewriteLoaderArg(args); }
+  onEnter(args) { rewriteLoaderArg(args, "skel"); }
 });
 for (const t of [0xc49120, 0xc49270]) {
   Interceptor.attach(va(t), { // TextureFactory::CreateTexture / CreateTextureImmediate
-    onEnter(args) { rewriteLoaderArg(args); }
+    onEnter(args) { rewriteLoaderArg(args, "png"); }
   });
 }
+// Resource_Ref(c_string) resolves a path to its registered resource. Rewrite
+// class-root shared paths to the selected skin's path when the skin provides
+// the file, so lookups by the class path return the skin's resource.
+Interceptor.attach(va(0xc2f250), { // Resource_Ref(c_string)
+  onEnter(args) {
+    try {
+      if (!args[0]) return;
+      const p = text(args[0], 512);
+      if (!p) return;
+      if (p.indexOf("//") < 0) {
+        const r = rewriteSpineDataPath(p);
+        if (r !== p) {
+          dbg({ m: "resref_rewrite", from: p, to: r });
+          args[0] = Memory.allocUtf8String(r);
+        }
+      }
+    } catch (e) {}
+  }
+});
 send({ status: "hero_inplace_skins armed (in-place SpineData rebuild)" });
