@@ -149,11 +149,11 @@ Verified in the log: crusader's 9 fx paths are rewritten to the selected skin's 
 
 ## Planned goal: random town NPC character art on town enter
 
-Town building NPCs are static PNGs, not Spine skeletons (see above). Goal (user proposal, not implemented):
-- For each building, provide a folder with the **exact same name** as the character texture (e.g. `campaign/town/buildings/blacksmith/blacksmith.character.png/` and/or `blacksmith.dd.character.png/`) containing user-supplied PNGs with arbitrary filenames.
-- On entering town, pick one PNG uniformly at random from that folder for each character texture and use it in place of the original.
-- Equal probability per file (uniform random over the folder's PNG list).
-- Implementation route: discover the files at load/town-enter, then swap the `ResourceEntry+0x8` `Resource*` of the class-root character texture to the chosen PNG's `Resource*` (the same mechanism as `swapClassTextures`), triggered on town enter / `TownController` activation. Animated `.skel` for town NPCs is explicitly out of scope for this mod.
+Town building NPCs are static PNGs, not Spine skeletons (see above). Goal (revised user proposal, not implemented):
+- Under each building's folder (`campaign/town/buildings/<building>/`), users add arbitrarily named subfolders — one per variant, e.g. the prototype's `ip_blacksmith/` and `od_blacksmith/`. Each variant folder holds the paired `blacksmith.character.png` and `blacksmith.dd.character.png`, keeping the regular and Darkest Dungeon art variants together.
+- On entering town, choose one variant folder uniformly at random for that building and use its character PNGs in place of the base ones. If no variant folders exist, keep the base `campaign/town/buildings/<building>/<building>.character.png` and `<building>.dd.character.png` (compatibility with older skin compilations).
+- Implementation route: discover the subfolders via the StorageManager / FileMatch API (not the game's fixed skin list, so arbitrary folder names work), then swap the `ResourceEntry+0x8` `Resource*` of both base character textures to the chosen folder's PNGs — the same mechanism as `swapClassTextures`, triggered on town enter. Animated `.skel` for town NPCs is explicitly out of scope for this mod.
+- Open details: re-roll once per town visit vs. every `TownController` activation; per-file fallback when a chosen folder omits one of the two PNGs.
 
 ## Next steps
 
