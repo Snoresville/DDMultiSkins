@@ -49,6 +49,7 @@ const PANEL_MAX_STATES = 6;
 const heroClasses = {};   // ActorClass ptr -> true
 const actorSprite = {};   // SpineSprite ptr -> true (belongs to a Hero actor)
 const curSkinRootByClass = {}; // className -> skin root path (or null)
+const clsByClass = {};       // className -> ActorClass pointer
 const classRootPaths = {};  // class-root shared resource paths (fx .skel, icons_equip, ability pngs, guild header) -> kind
 const existence = {};     // path -> bool
 const originals = {};     // spriteKey:slot -> { res, id, rootBytes }
@@ -142,6 +143,39 @@ function swapClassTextures(clsName) {
   for (const path in skelHandles) {
     const m = /^heroes\/([^\/]+)\/(.+)$/.exec(path);
     if (m && m[1] === clsName) swapOneResource(path, clsName, m[2], root, skelHandles, origSkelRes, "skel", mgr);
+  }
+}
+// ActorClass+0x5e8 holds the 512-byte fx .skel path strings collected by
+// ActorClass::CollectRaidAssets from heroes/<class>/fx/. Point them at the
+// selected skin's fx/ files when the skin provides them, so raid fx SpineData
+// (and its .atlas dependency) load from the skin.
+function rewriteRaidFxPaths(clsName) {
+  const cls = clsByClass[clsName];
+  if (!cls) return;
+  const root = curSkinRootByClass[clsName];
+  const begin = cls.add(0x5e8).readPointer();
+  const end = cls.add(0x5f0).readPointer();
+  if (begin.isNull() || end.isNull()) return;
+  const count = end.sub(begin).toInt32() / 0x200;
+  for (let i = 0; i < count; i++) {
+    try {
+      const slot = begin.add(i * 0x200);
+      const cur = text(slot, 512);
+      if (!cur) continue;
+      const file = cur.substring(cur.lastIndexOf("/") + 1);
+      if (!file) continue;
+      const classPath = "heroes/" + clsName + "/fx/" + file;
+      let target = classPath;
+      if (root) {
+        const skinPath = normRoot(root) + "/fx/" + file;
+        if (fileExists(skinPath)) target = skinPath;
+      }
+      if (target !== cur) {
+        const src = Memory.allocUtf8String(target);
+        slot.writeByteArray(new Uint8Array(src.readByteArray(Math.min(512, target.length + 1))));
+      }
+      if (i === 0) dbg({ m: "raidFx", cls: clsName, count, target, swapped: target !== classPath });
+    } catch (e) {}
   }
 }
 function normRoot(path) {
@@ -340,9 +374,13 @@ Interceptor.attach(va(0xd70670), { // Actor::SetColourVariation
       const isHero = isHeroClass(cls);
       const ckey = cls.toString();
       // Track the selected skin's root for this class so fx path rewrites work.
-      try { curSkinRootByClass[text(cls.add(0x48), 64)] = skinRootAt(cls, index); } catch (e) {}
-      // Swap the class shared texture resources to the selected skin's files.
-      try { swapClassTextures(text(cls.add(0x48), 64)); } catch (e) { dbg({ m: "swapErr", err: String(e) }); }
+      const clsName = text(cls.add(0x48), 64);
+      try {
+        curSkinRootByClass[clsName] = skinRootAt(cls, index);
+        clsByClass[clsName] = cls;
+        swapClassTextures(clsName);
+        rewriteRaidFxPaths(clsName);
+      } catch (e) { dbg({ m: "swapErr", cls: clsName, err: String(e) }); }
       const sprite = actor.add(0x10e0).readPointer();
       if (!seenClass[ckey]) seenClass[ckey] = 0;
       if (seenClass[ckey] < 40) {
@@ -388,7 +426,11 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
       let root = normRoot(path);
       if (/\/anim$/.test(root)) root = root.substring(0, root.length - 5);
       // Panel preview may be created without a fresh SetColourVariation.
-      try { curSkinRootByClass[clsName] = root; swapClassTextures(clsName); } catch (e) {}
+      try {
+        curSkinRootByClass[clsName] = root;
+        swapClassTextures(clsName);
+        rewriteRaidFxPaths(clsName);
+      } catch (e) {}
       const animRoot = root + "/anim/";
       const idle = animRoot + clsName + ".sprite.idle.skel";
       const exists = fileExists(idle);
@@ -416,7 +458,7 @@ Interceptor.attach(va(0xc49120), { // TextureFactory::CreateTexture(outHandle, p
     } catch (e) {}
   }
 });
-Interceptor.attach(va(0xa691d0), { // new_SpineData_FromFile(outHandle, path, bool, callback)
+Interceptor.attach(va(0xc3fab0), { // SpineDataFactory::CreateSpineData(outHandle, path, bool, callback)
   onEnter(args) {
     this.out = args[0];
     this.path = text(args[1], 512);
@@ -427,8 +469,19 @@ Interceptor.attach(va(0xa691d0), { // new_SpineData_FromFile(outHandle, path, bo
       if (!/^heroes\/[^/]+\//.test(this.path) || this.path.indexOf("//") >= 0) return;
       if (!(this.path in skelHandles)) {
         skelHandles[this.path] = hexBytes(this.out, 16);
-        if (this.path.indexOf("heroes/crusader/fx/") >= 0)
+        if (this.path.indexOf("heroes/crusader") >= 0 || this.path.indexOf("/fx/") >= 0)
           dbg({ m: "skelRec", path: this.path, h: skelHandles[this.path] });
+      }
+    } catch (e) {}
+  }
+});
+Interceptor.attach(va(0xd82600), { // ActorClass::CollectRaidAssets(bool)
+  onEnter(args) { this.cls = args[0]; },
+  onLeave() {
+    try {
+      if (this.cls && !this.cls.isNull()) {
+        const clsName = text(this.cls.add(0x48), 64);
+        if (clsName) { clsByClass[clsName] = this.cls; rewriteRaidFxPaths(clsName); }
       }
     } catch (e) {}
   }
