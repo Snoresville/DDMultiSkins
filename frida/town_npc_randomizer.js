@@ -93,10 +93,23 @@ function rerollTownNpcs() {
   }
 }
 
+Interceptor.attach(va(0xd18600), { // TownController::OnPanelChanged()
+  onEnter(args) {
+    try {
+      if (mode !== "on_building_enter") return;
+      const panel = args[0].add(0x1c).readS32(); // 0 = PANEL_Town, other = building/sub-panel
+      if (panel === 0) return;
+      dbg({ m: "panelEnter", panel });
+      rerollTownNpcs();
+    } catch (e) { dbg({ m: "panelErr", err: String(e) }); }
+  }
+});
+
 Interceptor.attach(va(0xd186e0), { // TownController::SetInputActive(bool)
   onEnter(args) {
     try {
       if (!args[1] || args[1].toInt32() === 0) return;
+      if (mode === "on_building_enter") return;
       const inst = ptr(0x3650128).readPointer(); // TownController::s_Instance
       if (mode === "once_per_visit" && lastTownInstance && inst.equals(lastTownInstance)) return;
       lastTownInstance = inst;
