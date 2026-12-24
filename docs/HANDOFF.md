@@ -137,7 +137,15 @@ Final implementation in `frida/hero_inplace_skins.js`:
 - `TextureFactory::CreateTexture(outHandle, path, flags)` (`0xc49120`) is intercepted to record the class-root PNG paths and their initial handles.
 - On every skin change (`Actor::SetColourVariation`, and as a fallback `SpineSprite::OverrideAtlasTextures` for the panel), `swapClassTextures(clsName)` calls `CreateTexture(classPath)` to re-resolve the **current** `ResourceEntryHandle` (save reloads rebuild the ResourceManager entry table), resolves the `ResourceEntry` (`entries = *(rm()+0x68)`, stride `0x120`, generation at `+0x114`, `Resource*` at `+0x8`), loads the skin's copy via `CreateTexture(skinPath)` + `ResourceManager::GetResource`, and writes that `Resource*` into `entry+0x8`. Skins without a copy restore the originally recorded class `Resource*`.
 
-Verified in the running game: initial load, palette switching to Xelsword, save reload, and inspecting an already-Xelsword crusader all show Xelsword's guild header (and the other shared PNGs swap the same way).
+Verified in the running game: initial load, palette switching to Xelsword, save reload, and inspecting an already-Xelsword crusader all show Xelsword's guild header (and the other shared PNGs swap the same way), including the renamed `rosaura_crusader_A/B` skins.
+
+### fx (`.skel` / `.atlas` / `.png`)
+
+`ActorClass::CollectRaidAssets` (`0xd82600`) scans `heroes/<class>/fx/*.skel` via FileMatch `.*%s%s\.sprite\..*\.skel$` and stores the resulting paths as 512-byte `FixedLengthString` entries in the vector at `ActorClass+0x5e8` (begin `+0x5e8`, end `+0x5f0`, capacity `+0x5f8`). These are the raid fx SpineData paths used when entering a dungeon; the `.atlas` and `.png` are loaded as dependencies relative to them.
+
+`rewriteRaidFxPaths(clsName)` rewrites each slot to `heroes/<class>/<skin>/fx/<file>` when the selected skin provides the file, or back to the class-root path otherwise. It runs on `Actor::SetColourVariation`, on `SpineSprite::OverrideAtlasTextures` (panel fallback), and on `ActorClass::CollectRaidAssets` `onLeave` (since CollectRaidAssets refreshes the vector on raid entry). Additionally, class-root SpineData `.skel` handles recorded from `SpineDataFactory::CreateSpineData` (`0xc3fab0`) get their `ResourceEntry+0x8` swapped the same way as textures.
+
+Verified in the log: crusader's 9 fx paths are rewritten to the selected skin's `fx/` folder for `zz_crusader_H`, `zz_crusader_I`, `rosaura_crusader_A` and `rosaura_crusader_B`. Visual verification inside a raid is still pending.
 
 ## Next steps
 
