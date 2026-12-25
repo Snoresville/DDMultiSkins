@@ -52,7 +52,7 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
 
 `settings.json` documents every option with its valid values and a short description (also printed by `launch_dd.py` on startup). Machine-specific overrides — such as `game_path` when auto-detection cannot find your Steam install — go in the git-ignored `settings.local.json` (see `settings.local.json.example`).
 
-Windows/Proton (`Darkest.exe`) is supported **data-only**: `mod/` content loads normally, but the Frida hooks currently target the Linux-native build only.
+Windows/Proton (`Darkest.exe`) is supported **data-only**: `mod/` loads normally, and `launch_dd.py` preloads Frida's Linux Gadget into the Wine process for hook injection, but the Windows PE's internal function/global addresses are still being mapped (hooks are enabled per-target in `frida/targets.json` once verified).
 
 ## Testing
 

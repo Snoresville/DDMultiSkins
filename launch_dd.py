@@ -31,6 +31,10 @@ HOOKS = [
 LOG_PATH = os.path.join(REPO, "logs", "launcher.log")
 SETTINGS_PATH = os.path.join(REPO, "settings.json")
 SETTINGS_LOCAL_PATH = os.path.join(REPO, "settings.local.json")
+TARGETS_PATH = os.path.join(REPO, "frida", "targets.json")
+TARGETS_JS = os.path.join(REPO, "frida", "targets.js")
+TOOLS_DIR = os.path.join(REPO, "tools")
+GADGET_PORT = 27043
 
 # Canonical option documentation, also mirrored in settings.json "_options".
 OPTION_DOCS = {
@@ -305,34 +309,164 @@ def proton_game_pid():
     return None
 
 
-def run_proton_bare(leave_game=False):
-    """Launch the Windows/Proton build via Steam, data-only (no Frida hooks)."""
-    print("[launcher] Windows/Proton build detected: running data-only "
-          "(mod/ content is active; Frida hooks currently support the Linux-native build only).", flush=True)
-    subprocess.Popen(["steam", "-applaunch", "262060"],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    deadline = time.time() + 60
-    pid = None
+def ensure_linux_gadget():
+    """Ensure the Linux Frida Gadget .so + config exist in tools/ (downloaded on demand)."""
+    import json, urllib.request, lzma
+    ver = frida.__version__
+    so = os.path.join(TOOLS_DIR, f"frida-gadget-{ver}-linux-x86_64.so")
+    cfg = so[:-3] + ".config"
+    os.makedirs(TOOLS_DIR, exist_ok=True)
+    if not os.path.isfile(so):
+        url = (f"https://github.com/frida/frida/releases/download/{ver}/"
+               f"frida-gadget-{ver}-linux-x86_64.so.xz")
+        print(f"[launcher] downloading Linux Frida Gadget {ver}...", flush=True)
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                raw = r.read()
+            with open(so, "wb") as f:
+                f.write(lzma.decompress(raw))
+        except Exception as e:
+            print(f"[launcher] ERROR: failed to download Frida Gadget: {e}", flush=True)
+            return None
+    with open(cfg, "w", encoding="utf-8") as f:
+        json.dump({"interaction": {"type": "listen", "address": "127.0.0.1",
+                                   "port": GADGET_PORT, "on_load": "resume"}}, f)
+    return so
+
+
+def _proton_env(game_dir):
+    """Build the Steam Proton environment for launching wine directly."""
+    steam = "/home/snoresville/.local/share/Steam"
+    proton = os.path.join(steam, "steamapps", "common", "Proton 11.0")
+    compat = os.path.join(steam, "steamapps", "compatdata", "262060")
+    env = {k: os.environ.get(k, "") for k in (
+        "PATH", "HOME", "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
+        "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS")}
+    env.update({
+        "WINEPREFIX": os.path.join(compat, "pfx") + "/",
+        "WINEDLLPATH": os.path.join(proton, "files", "lib", "vkd3d") + ":" +
+                       os.path.join(proton, "files", "lib", "wine"),
+        "WINEDEBUG": "-all", "WINEFSYNC": "1", "WINE_LARGE_ADDRESS_AWARE": "1",
+        "PROTON_USE_XALIA": "1", "WINE_CRASH_REPORT_DIR": "/tmp/proton_crashreports",
+        "NVIDIA_WINE_DLL_DIR": "/run/host/usr/lib64/nvidia/wine",
+        "WINEDLLOVERRIDES": "d3d11=n;d3d10core=n;d3d9=n;dxgi=n;d3d12=n;d3d12core=n;nvapi64=n;nvofapi64=n;nvapi=n;nvcuda=b",
+        "WINE_LD_PRELOAD": os.path.join(steam, "steamrt64", "gameoverlayrenderer.so") + ":" +
+                           os.path.join(steam, "steamrt32", "gameoverlayrenderer.so"),
+        "STEAM_COMPAT_DATA_PATH": compat,
+        "STEAM_COMPAT_CLIENT_INSTALL_PATH": steam,
+        "SteamAppId": "262060",
+        "LD_LIBRARY_PATH": os.path.join(proton, "files", "lib", "x86_64-linux-gnu") + ":" +
+                           os.path.join(proton, "files", "lib", "aarch64-linux-gnu"),
+    })
+    return env, proton
+
+
+def load_target_profile(target):
+    try:
+        import json
+        data = json.load(open(TARGETS_PATH, "r", encoding="utf-8"))
+        return data.get(target, {})
+    except (FileNotFoundError, ValueError, OSError):
+        return {}
+
+
+def hook_source(path, target, profile):
+    import json
+    prefix = ("var DD_TARGET = " + json.dumps(target) + ";\n"
+              "var DD_PROFILE = " + json.dumps(profile) + ";\n"
+              + open(TARGETS_JS, "r", encoding="utf-8").read() + "\n")
+    source = open(path, "r", encoding="utf-8").read()
+    if os.path.basename(path) == "town_npc_randomizer.js":
+        settings = load_settings()
+        cfg = ("var TOWN_NPC_VARIANTS = " + json.dumps(discover_town_npc_variants()[0]) + ";\n"
+               "var TOWN_NPC_PATHS = " + json.dumps(discover_town_npc_variants()[1]) + ";\n"
+               "var TOWN_NPC_MODE = " + json.dumps(settings["town_npc_reroll_mode"]) + ";\n")
+        source = cfg + source
+    return prefix + source
+
+
+def run_proton_with_gadget(game, game_dir, settings, args):
+    """Launch Proton with the Linux Frida Gadget preloaded and load hooks into it."""
+    gadget = ensure_linux_gadget()
+    if gadget is None:
+        print("[launcher] continuing data-only (no Frida Gadget)", flush=True)
+        return 1
+    env, proton = _proton_env(game_dir)
+    env["LD_PRELOAD"] = gadget
+    wine = os.path.join(proton, "files", "bin", "wine")
+    print(f"[launcher] Windows/Proton build: Linux Gadget {gadget}", flush=True)
+    proc = subprocess.Popen([wine, game, "-skipvalidation"], env=env, cwd=game_dir,
+                            stdout=open(os.path.join(TOOLS_DIR, "proton_gadget.log"), "w"),
+                            stderr=subprocess.STDOUT)
+    deadline = time.time() + 45
+    session = None
     while not _stop and time.time() < deadline:
-        pid = proton_game_pid()
-        if pid is not None:
-            break
+        try:
+            dev = frida.get_device_manager().add_remote_device(f"127.0.0.1:{GADGET_PORT}")
+            session = dev.attach("Gadget")
+            # Make sure we attached to the Wine game process (many modules), not a launcher shim.
+            probe = session.create_script("send(Process.enumerateModules().length);")
+            counts = []
+            probe.on("message", lambda m, d: counts.append(m.get("payload")))
+            probe.load()
+            time.sleep(0.5)
+            probe.unload()
+            if counts and counts[-1] > 20:
+                break
+            session.detach()
+            session = None
+        except Exception:
+            pass
         time.sleep(0.5)
-    if pid is None:
-        print("[launcher] WARNING: did not detect Darkest.exe under Proton; "
-              "check Steam's launch status.", flush=True)
+    if session is None:
+        print("[launcher] WARNING: could not connect to Frida Gadget in Proton; "
+              "game is running data-only", flush=True)
+        try:
+            while not _stop and proc.poll() is None:
+                time.sleep(0.5)
+        finally:
+            if not args.leave_game and proc.poll() is None:
+                stop_game(proc.pid)
         return 0
-    print(f"[launcher] Proton game running (pid {pid}), data-only", flush=True)
+    print("[launcher] attached to Linux Gadget inside Wine game process", flush=True)
+    profile = load_target_profile("windows")
+    if not args.no_hooks:
+        enabled = profile.get("enabled_hooks", [])
+        for path in HOOKS:
+            if os.path.basename(path) not in enabled:
+                print(f"[launcher] skipping {os.path.basename(path)} (windows profile has no verified addresses)", flush=True)
+                continue
+            try:
+                script = session.create_script(hook_source(path, "windows", profile),
+                                               name=os.path.basename(path))
+                script.on("message", on_message)
+                script.load()
+                try:
+                    script.post({"type": "skins", "payload": discover_monster_skins(game_dir)})
+                    script.post({"type": "town_npcs", "payload": {
+                        "variants": discover_town_npc_variants()[0],
+                        "paths": discover_town_npc_variants()[1],
+                        "mode": settings["town_npc_reroll_mode"],
+                    }})
+                except Exception:
+                    pass
+                print(f"[launcher] loaded {os.path.basename(path)} (windows profile)", flush=True)
+            except Exception as e:
+                print(f"[launcher] hook error loading {os.path.basename(path)}: {e}", flush=True)
     try:
         while not _stop:
-            if not game_alive(pid):
+            if proc.poll() is not None:
                 print("[launcher] game exited - closing launcher", flush=True)
                 break
             time.sleep(0.5)
     finally:
-        if not leave_game and game_alive(pid):
+        if not args.leave_game and proc.poll() is None:
             print("[launcher] stopping - closing game", flush=True)
-            stop_game(pid)
+            stop_game(proc.pid)
+        try:
+            session.detach()
+        except Exception:
+            pass
     return 0
 
 
@@ -359,7 +493,7 @@ def main():
             return 1
 
     if not args.attach and game.lower().endswith(".exe"):
-        return run_proton_bare(leave_game=args.leave_game)
+        return run_proton_with_gadget(game, game_dir, settings, args)
 
     device = frida.get_local_device()
     spawned = not args.attach
@@ -378,14 +512,7 @@ def main():
         npc_variants, npc_paths = discover_town_npc_variants()
         print(f"[launcher] town NPC variants: {npc_variants}; mode={settings.get('town_npc_reroll_mode')}", flush=True)
         for path in HOOKS:
-            with open(path, "r", encoding="utf-8") as f:
-                source = f.read()
-            if os.path.basename(path) == "town_npc_randomizer.js":
-                import json
-                cfg = ("var TOWN_NPC_VARIANTS = " + json.dumps(npc_variants) + ";\n"
-                       "var TOWN_NPC_PATHS = " + json.dumps(npc_paths) + ";\n"
-                       "var TOWN_NPC_MODE = " + json.dumps(settings["town_npc_reroll_mode"]) + ";\n")
-                source = cfg + source
+            source = hook_source(path, "linux", load_target_profile("linux"))
             script = session.create_script(source, name=os.path.basename(path))
             script.on("message", on_message)
             script.load()

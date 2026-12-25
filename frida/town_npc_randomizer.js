@@ -10,7 +10,12 @@
 // With no variant folders, the base files remain in place.
 const MAIN = Process.enumerateModules()[0];
 const BASE = MAIN.base;
-function va(a) { return BASE.add(a - 0x400000); }
+function va(a) { return T.va(a); }
+function attachNamed(name, cb) {
+  const addr = T.fn(name);
+  if (addr) Interceptor.attach(addr, cb);
+  else dbg({ m: "missingTarget", target: name });
+}
 function text(p, max) {
   try {
     if (!p || p.isNull()) return null;
@@ -20,9 +25,9 @@ function text(p, max) {
     return s;
   } catch (e) { return null; }
 }
-const TexLoad = new NativeFunction(va(0xc49120), "pointer", ["pointer", "pointer", "int"]);
-const GetRes = new NativeFunction(va(0xc44c60), "pointer", ["pointer", "pointer"]);
-function rm() { return ptr(0x31d7c58).readPointer(); }
+const TexLoad = T.fn("TexLoad") ? new NativeFunction(T.fn("TexLoad"), "pointer", ["pointer", "pointer", "int"]) : null;
+const GetRes = T.fn("GetRes") ? new NativeFunction(T.fn("GetRes"), "pointer", ["pointer", "pointer"]) : null;
+function rm() { const g = T.g("ResourceManager"); return g ? g.readPointer() : ptr(0); }
 
 let variants = (typeof TOWN_NPC_VARIANTS !== "undefined") ? TOWN_NPC_VARIANTS : {}; // npc -> [folder, ...]
 let npcPaths = (typeof TOWN_NPC_PATHS !== "undefined") ? TOWN_NPC_PATHS : {};      // npc -> base game dir
@@ -55,6 +60,7 @@ function resourceEntry(handleHex) {
 // OBTAINASync returns the current ResourceEntryHandle for path.
 function currentHandleBuf(path) {
   try {
+    if (!TexLoad) return null;
     const h = Memory.alloc(16); h.writeByteArray(new Uint8Array(16));
     TexLoad(h, Memory.allocUtf8String(path), 0);
     return h;
@@ -85,7 +91,7 @@ function rerollTownNpcs(onlyBuilding) {
         if (!(basePath in origRes)) origRes[basePath] = resPtr.readPointer().toString();
         let targetRes = null;
         const hChoice = currentHandleBuf(chosen);
-        if (hChoice) {
+        if (hChoice && GetRes && !mgr.isNull()) {
           try { targetRes = GetRes(mgr, hChoice); } catch (e) {}
         }
         const target = (targetRes && !targetRes.isNull()) ? targetRes : ptr(origRes[basePath]);
@@ -98,7 +104,7 @@ function rerollTownNpcs(onlyBuilding) {
 
 // NoveltyTracker::visitBuilding(BuildingType const&): fired once when the
 // player clicks a building. args[1] is the building name string.
-Interceptor.attach(va(0xf6e6f0), { // NoveltyTracker::visitBuilding
+attachNamed("NoveltyVisitBuilding", { // NoveltyTracker::visitBuilding
   onEnter(args) {
     try {
       if (mode !== "on_building_enter") return;
@@ -114,7 +120,7 @@ Interceptor.attach(va(0xf6e6f0), { // NoveltyTracker::visitBuilding
 });
 
 let lastNpcRoll = {}; // npc -> timestamp (ms)
-Interceptor.attach(va(0x1002980), { // TownUI::Panel::ProvisionSelect::OnEnterStart()
+attachNamed("ProvisionOnEnterStart", { // TownUI::Panel::ProvisionSelect::OnEnterStart()
   onEnter(args) {
     try {
       if (mode !== "on_building_enter") return;
@@ -127,12 +133,14 @@ Interceptor.attach(va(0x1002980), { // TownUI::Panel::ProvisionSelect::OnEnterSt
   }
 });
 
-Interceptor.attach(va(0xd186e0), { // TownController::SetInputActive(bool)
+attachNamed("TownSetInputActive", { // TownController::SetInputActive(bool)
   onEnter(args) {
     try {
       if (!args[1] || args[1].toInt32() === 0) return;
       if (mode === "on_building_enter") return;
-      const inst = ptr(0x3650128).readPointer(); // TownController::s_Instance
+      const tc = T.g("TownController");
+      if (!tc) return;
+      const inst = tc.readPointer(); // TownController::s_Instance
       if (mode === "once_per_visit" && lastTownInstance && inst.equals(lastTownInstance)) return;
       lastTownInstance = inst;
       rerollTownNpcs();

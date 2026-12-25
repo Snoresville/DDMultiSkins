@@ -1,0 +1,39 @@
+{
+  "linux": {
+    "image_base": "0x400000",
+    "binary_name": "darkest.bin.x86_64",
+    "functions": {
+      "TexLoad": "0xc49120",
+      "GetRes": "0xc44c60",
+      "FileExists": "0xa5fb20",
+      "LoadSpineData": "0xa691d0",
+      "SetColour": "0xd70670",
+      "SkeletonCreate": "0x124f100",
+      "AnimStateDataCreate": "0x124d780",
+      "AnimStateCreate": "0x124cac0",
+      "SetToSetupPose": "0x124f770",
+      "UpdateWorld": "0x124f6b0",
+      "SpineSetAnimation": "0xa74b30",
+      "SpineOverrideAtlasTextures": "0xa76650",
+      "MonsterSetMonsterClass": "0xf3cae0",
+      "SpineDataCreate": "0xc3fab0",
+      "CollectRaidAssets": "0xd82600",
+      "NoveltyVisitBuilding": "0xf6e6f0",
+      "ProvisionOnEnterStart": "0x1002980",
+      "TownSetInputActive": "0xd186e0"
+    },
+    "globals": {
+      "ResourceManager": "0x31d7c58",
+      "StorageManager": "0x1d895f0",
+      "TownController": "0x3650128"
+    }
+  },
+  "windows": {
+    "image_base": "0x140000000",
+    "binary_name": "Darkest.exe",
+    "functions": {},
+    "globals": {},
+    "enabled_hooks": [],
+    "notes": "Stripped MSVC PE (no PDB). Hooks are enabled only once their addresses are mapped and verified."
+  }
+}
