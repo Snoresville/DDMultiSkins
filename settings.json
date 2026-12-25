@@ -9,7 +9,7 @@
       }
     },
     "game_path": {
-      "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored)."
+      "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) runs data-only: mod/ content works, Frida hooks are Linux-native only."
     }
   }
 }

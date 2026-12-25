@@ -16,6 +16,7 @@ Close any running instance first: the game is single-instance and shares saves.
 import argparse
 import os
 import signal
+import subprocess
 import sys
 import time
 
@@ -43,7 +44,7 @@ OPTION_DOCS = {
     },
     "game_path": {
         "default": None,
-        "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored).",
+        "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) runs data-only: mod/ content works, Frida hooks are Linux-native only.",
     },
 }
 
@@ -294,6 +295,47 @@ def stop_game(pid, timeout=5.0):
             pass
 
 
+def proton_game_pid():
+    try:
+        for p in frida.get_local_device().enumerate_processes():
+            if "darkest.exe" in p.name.lower():
+                return p.pid
+    except Exception:
+        pass
+    return None
+
+
+def run_proton_bare(leave_game=False):
+    """Launch the Windows/Proton build via Steam, data-only (no Frida hooks)."""
+    print("[launcher] Windows/Proton build detected: running data-only "
+          "(mod/ content is active; Frida hooks currently support the Linux-native build only).", flush=True)
+    subprocess.Popen(["steam", "-applaunch", "262060"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.time() + 60
+    pid = None
+    while not _stop and time.time() < deadline:
+        pid = proton_game_pid()
+        if pid is not None:
+            break
+        time.sleep(0.5)
+    if pid is None:
+        print("[launcher] WARNING: did not detect Darkest.exe under Proton; "
+              "check Steam's launch status.", flush=True)
+        return 0
+    print(f"[launcher] Proton game running (pid {pid}), data-only", flush=True)
+    try:
+        while not _stop:
+            if not game_alive(pid):
+                print("[launcher] game exited - closing launcher", flush=True)
+                break
+            time.sleep(0.5)
+    finally:
+        if not leave_game and game_alive(pid):
+            print("[launcher] stopping - closing game", flush=True)
+            stop_game(pid)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--attach", type=int, metavar="PID", help="attach to a running game instead of spawning")
@@ -315,6 +357,9 @@ def main():
         game_dir = REPO
         if not args.attach:
             return 1
+
+    if not args.attach and game.lower().endswith(".exe"):
+        return run_proton_bare(leave_game=args.leave_game)
 
     device = frida.get_local_device()
     spawned = not args.attach

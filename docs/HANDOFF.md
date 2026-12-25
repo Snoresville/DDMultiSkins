@@ -158,6 +158,18 @@ Town building NPCs are static PNGs, not Spine skeletons (see above). Implemented
 - Standalone town NPCs (e.g. `campaign/town/provision/`) use the same variant-folder layout and `ResourceEntry+0x8` swap; `launch_dd.py` passes a `paths` map so the hook can resolve their base directories. The provision screen is entered via `TownUI::Panel::ProvisionSelect::OnEnterStart()` (`0x1002980`), **not** `ProvisionsTownControllerState::OnEnter()` (`0xd22330`, which never fires on provision-panel clicks). Verified visually: entering the provision screen swaps both `provision.character.png` and `provision.dd.character.png` between `belfast` and `guild` with `ok: True` and zero hook errors.
 - Animated `.skel` for town NPCs is explicitly out of scope for this mod.
 
+## Windows/Proton status (2026-12-25)
+
+Steam's Windows build (`_windows/win64/Darkest.exe`, PE32+, ImageBase `0x140000000`, no PDB shipped but MSVC RTTI and `.pdata` present) runs under Proton 11.0-100. The existing `mods/ZZPrototype -> mod/` symlink is picked up by the Windows build, so **data-only mod content works under Proton** (verified in-game).
+
+Frida instrumentation of the Proton process is currently blocked with Frida 17.32.1:
+- Linux-side attach to the Wine PE process (`Darkest.exe`) fails with `bootstrapper crashed with signal 11` on both `native` and default realms; `emulated` realm is not built.
+- Frida's child gating on a Proton spawn only surfaces `wineserver`, not the `wine64`/PE process at creation.
+- A hand-built PE64 `WINMM.dll` proxy (forwarding `timeBeginPeriod`/`timeEndPeriod`/`timeGetTime` + loading `frida-gadget.dll`) required `WINEDLLOVERRIDES=winmm=n,b` and crashed under Wine.
+- Building a patched **copy** of `Darkest.exe` with an extra PE import for `frida-gadget.dll` loads the Windows Gadget at process start with no launch options and no edits to original game files, but `frida-gadget.dll` itself faults inside Wine (`Unhandled exception c0000005` at gadget+`0x36404d`) with both `on_load: resume` and `wait`.
+
+`launch_dd.py` therefore detects `Darkest.exe`, prints a data-only notice, and launches via `steam -applaunch 262060` with no Frida hooks. Porting the hooks would additionally require remapping all Linux ELF addresses/globals/struct offsets to the MSVC PE (no PDB) and verifying Windows resource path separators.
+
 ## Next steps
 
 1. Retire the superseded pieces: `stage1_append_skel.js` and `prefer_skin_group.js` are no longer loaded by `launch_dd.py`; decide whether to delete them or keep them as reference.

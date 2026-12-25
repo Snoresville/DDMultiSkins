@@ -52,6 +52,8 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
 
 `settings.json` documents every option with its valid values and a short description (also printed by `launch_dd.py` on startup). Machine-specific overrides — such as `game_path` when auto-detection cannot find your Steam install — go in the git-ignored `settings.local.json` (see `settings.local.json.example`).
 
+Windows/Proton (`Darkest.exe`) is supported **data-only**: `mod/` content loads normally, but the Frida hooks currently target the Linux-native build only.
+
 ## Testing
 
 1. Mount `mod/` as `mods/ZZPrototype` (already symlinked on this machine).
