@@ -1,0 +1,55 @@
+
+crusader.sprite.spectre_adotpassive_1.png
+size: 1024,512
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+Chest1
+  rotate: false
+  xy: 2, 2
+  size: 115, 93
+  orig: 115, 93
+  offset: 0, 0
+  index: -1
+Fog
+  rotate: false
+  xy: 2, 221
+  size: 359, 281
+  orig: 359, 281
+  offset: 0, 0
+  index: -1
+Glow
+  rotate: false
+  xy: 363, 221
+  size: 280, 281
+  orig: 280, 281
+  offset: 0, 0
+  index: -1
+Hand1
+  rotate: false
+  xy: 192, 107
+  size: 140, 112
+  orig: 140, 112
+  offset: 0, 0
+  index: -1
+Hand2
+  rotate: false
+  xy: 645, 347
+  size: 69, 35
+  orig: 69, 35
+  offset: 0, 0
+  index: -1
+Hand3
+  rotate: false
+  xy: 645, 384
+  size: 189, 118
+  orig: 189, 118
+  offset: 0, 0
+  index: -1
+Tits
+  rotate: false
+  xy: 2, 97
+  size: 188, 122
+  orig: 188, 122
+  offset: 0, 0
+  index: -1

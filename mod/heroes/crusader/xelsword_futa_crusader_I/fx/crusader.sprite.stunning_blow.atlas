@@ -1,0 +1,20 @@
+
+crusader.sprite.stunning_blow.png
+size: 392,183
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+arm_glow
+  rotate: false
+  xy: 227, 29
+  size: 163, 152
+  orig: 163, 152
+  offset: 0, 0
+  index: -1
+rim_light
+  rotate: true
+  xy: 2, 2
+  size: 179, 223
+  orig: 179, 223
+  offset: 0, 0
+  index: -1

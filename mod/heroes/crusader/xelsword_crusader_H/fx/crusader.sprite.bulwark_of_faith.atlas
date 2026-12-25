@@ -1,0 +1,34 @@
+
+crusader.sprite.bulwark_of_faith.png
+size: 1207,443
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+scroll_glow
+  rotate: true
+  xy: 498, 186
+  size: 255, 446
+  orig: 255, 446
+  offset: 0, 0
+  index: -1
+scroll_wash
+  rotate: true
+  xy: 498, 76
+  size: 108, 424
+  orig: 108, 424
+  offset: 0, 0
+  index: -1
+shield
+  rotate: false
+  xy: 946, 146
+  size: 259, 295
+  orig: 259, 295
+  offset: 0, 0
+  index: -1
+starburst
+  rotate: false
+  xy: 2, 2
+  size: 494, 439
+  orig: 494, 439
+  offset: 0, 0
+  index: -1

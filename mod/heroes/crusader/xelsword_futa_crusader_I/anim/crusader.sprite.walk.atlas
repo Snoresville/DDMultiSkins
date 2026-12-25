@@ -1,0 +1,286 @@
+
+crusader.sprite.walk.png
+size: 776,1017
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+shadow
+  rotate: false
+  xy: 204, 182
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1
+Ponytail
+  rotate: false
+  xy: 135, 446
+  size: 175, 281
+  orig: 175, 281
+  offset: 0, 0
+  index: -1
+TabardBack
+  rotate: false
+  xy: 507, 333
+  size: 38, 212
+  orig: 38, 212
+  offset: 0, 0
+  index: -1
+SwordBlade
+  rotate: false
+  xy: 1, 885
+  size: 388, 119
+  orig: 388, 119
+  offset: 0, 0
+  index: -1
+ArmLeft
+  rotate: false
+  xy: 204, 247
+  size: 74, 168
+  orig: 74, 168
+  offset: 0, 0
+  index: -1
+ShoulderLeft
+  rotate: false
+  xy: 618, 445
+  size: 53, 62
+  orig: 53, 62
+  offset: 0, 0
+  index: -1
+GorgetBack
+  rotate: false
+  xy: 618, 509
+  size: 83, 38
+  orig: 83, 38
+  offset: 0, 0
+  index: -1
+Neck
+  rotate: false
+  xy: 489, 966
+  size: 74, 49
+  orig: 74, 49
+  offset: 0, 0
+  index: -1
+ArmRight
+  rotate: false
+  xy: 547, 445
+  size: 69, 113
+  orig: 69, 113
+  offset: 0, 0
+  index: -1
+Head
+  rotate: false
+  xy: 484, 1
+  size: 124, 147
+  orig: 124, 147
+  offset: 0, 0
+  index: -1
+HairBack
+  rotate: false
+  xy: 547, 333
+  size: 72, 110
+  orig: 72, 110
+  offset: 0, 0
+  index: -1
+PouchLeft
+  rotate: false
+  xy: 391, 858
+  size: 60, 65
+  orig: 60, 65
+  offset: 0, 0
+  index: -1
+LegLeft
+  rotate: false
+  xy: 1, 446
+  size: 132, 437
+  orig: 132, 437
+  offset: 0, 0
+  index: -1
+LegLeftPlate2
+  rotate: false
+  xy: 610, 89
+  size: 52, 56
+  orig: 52, 56
+  offset: 0, 0
+  index: -1
+LegLeftPlate1
+  rotate: false
+  xy: 507, 721
+  size: 81, 107
+  orig: 81, 107
+  offset: 0, 0
+  index: -1
+Torso
+  rotate: false
+  xy: 353, 1
+  size: 129, 174
+  orig: 129, 174
+  offset: 0, 0
+  index: -1
+BreastLeft
+  rotate: false
+  xy: 610, 1
+  size: 94, 86
+  orig: 94, 86
+  offset: 0, 0
+  index: -1
+GorgetFront
+  rotate: false
+  xy: 391, 966
+  size: 96, 46
+  orig: 96, 46
+  offset: 0, 0
+  index: -1
+FaceHelmetBottom
+  rotate: false
+  xy: 680, 89
+  size: 89, 78
+  orig: 89, 78
+  offset: 0, 0
+  index: -1
+HairRight
+  rotate: false
+  xy: 601, 237
+  size: 82, 93
+  orig: 82, 93
+  offset: 0, 0
+  index: -1
+FaceHelmetTop
+  rotate: false
+  xy: 663, 169
+  size: 101, 46
+  orig: 101, 46
+  offset: 0, 0
+  index: -1
+Eye
+  rotate: false
+  xy: 204, 417
+  size: 49, 25
+  orig: 49, 25
+  offset: 0, 0
+  index: -1
+HairLeft
+  rotate: false
+  xy: 461, 623
+  size: 97, 96
+  orig: 97, 96
+  offset: 0, 0
+  index: -1
+HelmetTop
+  rotate: false
+  xy: 472, 247
+  size: 127, 84
+  orig: 127, 84
+  offset: 0, 0
+  index: -1
+ShoulderRight
+  rotate: false
+  xy: 560, 560
+  size: 75, 88
+  orig: 75, 88
+  offset: 0, 0
+  index: -1
+HandRight
+  rotate: false
+  xy: 381, 247
+  size: 89, 129
+  orig: 89, 129
+  offset: 0, 0
+  index: -1
+SwordHandle
+  rotate: false
+  xy: 460, 858
+  size: 218, 106
+  orig: 218, 106
+  offset: 0, 0
+  index: -1
+FingersRight
+  rotate: false
+  xy: 391, 925
+  size: 55, 33
+  orig: 55, 33
+  offset: 0, 0
+  index: -1
+ThumbRight
+  rotate: false
+  xy: 472, 333
+  size: 28, 21
+  orig: 28, 21
+  offset: 0, 0
+  index: -1
+TabardFront
+  rotate: false
+  xy: 460, 378
+  size: 45, 243
+  orig: 45, 243
+  offset: 0, 0
+  index: -1
+LegRight
+  rotate: false
+  xy: 1, 1
+  size: 201, 443
+  orig: 201, 443
+  offset: 0, 0
+  index: -1
+LegRightPlate2
+  rotate: false
+  xy: 560, 650
+  size: 71, 63
+  orig: 71, 63
+  offset: 0, 0
+  index: -1
+LegRightPlate1
+  rotate: false
+  xy: 280, 247
+  size: 99, 120
+  orig: 99, 120
+  offset: 0, 0
+  index: -1
+Belt
+  rotate: false
+  xy: 280, 378
+  size: 141, 48
+  orig: 141, 48
+  offset: 0, 0
+  index: -1
+PouchRight
+  rotate: false
+  xy: 706, 1
+  size: 68, 70
+  orig: 68, 70
+  offset: 0, 0
+  index: -1
+BreastRight
+  rotate: false
+  xy: 563, 150
+  size: 98, 85
+  orig: 98, 85
+  offset: 0, 0
+  index: -1
+BreastsClothed
+  rotate: false
+  xy: 135, 729
+  size: 169, 122
+  orig: 169, 122
+  offset: 0, 0
+  index: -1
+sack
+  rotate: false
+  xy: 204, 1
+  size: 147, 179
+  orig: 147, 179
+  offset: 0, 0
+  index: -1
+flop
+  rotate: false
+  xy: 312, 677
+  size: 147, 179
+  orig: 147, 179
+  offset: 0, 0
+  index: -1
+dripdown
+  rotate: false
+  xy: 312, 446
+  size: 146, 229
+  orig: 146, 229
+  offset: 0, 0
+  index: -1

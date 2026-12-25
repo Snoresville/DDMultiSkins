@@ -1,0 +1,41 @@
+
+crusader.sprite.zealous_accusation.png
+size: 450,1045
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+halo
+  rotate: false
+  xy: 2, 2
+  size: 215, 178
+  orig: 215, 178
+  offset: 0, 0
+  index: -1
+ray01
+  rotate: false
+  xy: 219, 141
+  size: 208, 39
+  orig: 208, 39
+  offset: 0, 0
+  index: -1
+scroll_glow
+  rotate: true
+  xy: 2, 292
+  size: 255, 446
+  orig: 255, 446
+  offset: 0, 0
+  index: -1
+scroll_wash
+  rotate: true
+  xy: 2, 182
+  size: 108, 424
+  orig: 108, 424
+  offset: 0, 0
+  index: -1
+starburst
+  rotate: false
+  xy: 2, 549
+  size: 439, 494
+  orig: 439, 494
+  offset: 0, 0
+  index: -1
