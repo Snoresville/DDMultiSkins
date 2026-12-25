@@ -129,27 +129,36 @@ def load_settings():
 def discover_town_npc_variants():
     """Find arbitrarily named town NPC character variant folders.
 
-    Returns {building: [folder, ...]} for subfolders that contain BOTH
-    <building>.character.png and <building>.dd.character.png, so regular and
-    Darkest Dungeon variants always switch together. Buildings with no complete
+    Scans building folders (campaign/town/buildings/<building>/) as well as
+    standalone NPC folders such as campaign/town/provision/. Returns
+    (variants, paths) where variants is {npc: [folder, ...]} for subfolders
+    containing BOTH <npc>.character.png and <npc>.dd.character.png, and paths
+    maps npc -> its base directory in game path syntax. NPCs with no complete
     variant folders are omitted (the game's base files stay in use).
     """
-    root = os.path.join(REPO, "mod", "campaign", "town", "buildings")
+    bases = []
+    buildings_root = os.path.join(REPO, "mod", "campaign", "town", "buildings")
+    if os.path.isdir(buildings_root):
+        for building in sorted(os.listdir(buildings_root)):
+            if os.path.isdir(os.path.join(buildings_root, building)):
+                bases.append((building, "campaign/town/buildings/" + building,
+                              os.path.join(buildings_root, building)))
+    for npc in ("provision",):
+        real = os.path.join(REPO, "mod", "campaign", "town", npc)
+        if os.path.isdir(real):
+            bases.append((npc, "campaign/town/" + npc, real))
     found = {}
-    if not os.path.isdir(root):
-        return found
-    for building in sorted(os.listdir(root)):
-        bdir = os.path.join(root, building)
-        if not os.path.isdir(bdir):
-            continue
-        pair = (building + ".character.png", building + ".dd.character.png")
-        for sub in sorted(os.listdir(bdir)):
-            sdir = os.path.join(bdir, sub)
+    paths = {}
+    for npc, game_dir, real_dir in bases:
+        pair = (npc + ".character.png", npc + ".dd.character.png")
+        for sub in sorted(os.listdir(real_dir)):
+            sdir = os.path.join(real_dir, sub)
             if not os.path.isdir(sdir):
                 continue
             if all(os.path.isfile(os.path.join(sdir, name)) for name in pair):
-                found.setdefault(building, []).append(sub)
-    return found
+                found.setdefault(npc, []).append(sub)
+                paths[npc] = game_dir
+    return found, paths
 
 
 def game_alive(pid):
@@ -204,7 +213,7 @@ def main():
     if not args.no_hooks:
         skins = discover_monster_skins()
         print(f"[launcher] discovered monster skins for {len(skins)} classes", flush=True)
-        npc_variants = discover_town_npc_variants()
+        npc_variants, npc_paths = discover_town_npc_variants()
         settings = load_settings()
         print(f"[launcher] town NPC variants: {npc_variants}; mode={settings.get('town_npc_reroll_mode')}", flush=True)
         for path in HOOKS:
@@ -213,6 +222,7 @@ def main():
             if os.path.basename(path) == "town_npc_randomizer.js":
                 import json
                 cfg = ("var TOWN_NPC_VARIANTS = " + json.dumps(npc_variants) + ";\n"
+                       "var TOWN_NPC_PATHS = " + json.dumps(npc_paths) + ";\n"
                        "var TOWN_NPC_MODE = " + json.dumps(settings.get("town_npc_reroll_mode", "every_activation")) + ";\n")
                 source = cfg + source
             script = session.create_script(source, name=os.path.basename(path))
@@ -222,6 +232,7 @@ def main():
                 script.post({"type": "skins", "payload": skins})
                 script.post({"type": "town_npcs", "payload": {
                     "variants": npc_variants,
+                    "paths": npc_paths,
                     "mode": settings.get("town_npc_reroll_mode", "every_activation"),
                 }})
             except Exception:
