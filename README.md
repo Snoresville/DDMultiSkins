@@ -48,6 +48,10 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
 - SHA-256: `3676b45190f71c6cbb0c8f79f0ff4e557571359dd5eb2b588cc76c12c1705e09`
 - Analysis: REA 7.1.0 with Hopper Disassembler; runtime hooks via Frida
 
+## Settings
+
+`settings.json` documents every option with its valid values and a short description (also printed by `launch_dd.py` on startup). Machine-specific overrides — such as `game_path` when auto-detection cannot find your Steam install — go in the git-ignored `settings.local.json` (see `settings.local.json.example`).
+
 ## Testing
 
 1. Mount `mod/` as `mods/ZZPrototype` (already symlinked on this machine).

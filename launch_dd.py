@@ -21,8 +21,6 @@ import time
 
 import frida
 
-GAME = "/home/snoresville/.local/share/Steam/steamapps/common/DarkestDungeon/_linux/darkest.bin.x86_64"
-GAME_DIR = os.path.dirname(os.path.dirname(GAME))
 REPO = os.path.dirname(os.path.abspath(__file__))
 HOOKS = [
     os.path.join(REPO, "frida", "hero_inplace_skins.js"),
@@ -31,6 +29,30 @@ HOOKS = [
 ]
 LOG_PATH = os.path.join(REPO, "logs", "launcher.log")
 SETTINGS_PATH = os.path.join(REPO, "settings.json")
+SETTINGS_LOCAL_PATH = os.path.join(REPO, "settings.local.json")
+
+# Canonical option documentation, also mirrored in settings.json "_options".
+OPTION_DOCS = {
+    "town_npc_reroll_mode": {
+        "default": "on_building_enter",
+        "values": {
+            "on_building_enter": "Pick a new variant when entering a building or the provision screen (default).",
+            "once_per_visit": "Pick variants once per town visit and keep them for the rest of that visit.",
+            "every_activation": "Re-roll on every town activation (fires very frequently; for testing).",
+        },
+    },
+    "game_path": {
+        "default": None,
+        "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored).",
+    },
+}
+
+GAME_EXE_NAMES = ("darkest.bin.x86_64", "Darkest.exe")
+STEAM_LIBRARY_CANDIDATES = [
+    os.path.expanduser("~/.local/share/Steam/steamapps"),
+    os.path.expanduser("~/.steam/steam/steamapps"),
+    os.path.expanduser("~/Steam/steamapps"),
+]
 
 _stop = False
 
@@ -61,7 +83,7 @@ def on_message(message, data):
         _log(line + "\n" + str(message.get("stack", "")))
 
 
-def discover_monster_skins():
+def discover_monster_skins(game_dir):
     """Find monster visual-set folders in local mods and Workshop content.
 
     Returns {class_name: [relative path, ...]} where the relative path is how
@@ -70,7 +92,7 @@ def discover_monster_skins():
     Gameplay variants (*.info.darkest / *.art.darkest) are excluded.
     """
     roots = []
-    mods_dir = os.path.join(GAME_DIR, "mods")
+    mods_dir = os.path.join(game_dir, "mods")
     if os.path.isdir(mods_dir):
         for entry in sorted(os.listdir(mods_dir)):
             path = os.path.join(mods_dir, entry)
@@ -112,18 +134,101 @@ def discover_monster_skins():
     return found
 
 
-def load_settings():
-    """Read optional launcher settings; defaults keep the prototype behaviour."""
-    defaults = {"town_npc_reroll_mode": "every_activation"}
+def _read_json(path):
     try:
-        with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8") as f:
             import json
             data = json.load(f)
-        if isinstance(data, dict):
-            defaults.update(data)
+        return data if isinstance(data, dict) else {}
     except (FileNotFoundError, ValueError, OSError):
-        pass
-    return defaults
+        return {}
+
+
+def print_settings_help():
+    """Display the valid values and a short description for every setting."""
+    print("[launcher] settings options:", flush=True)
+    for name, doc in OPTION_DOCS.items():
+        print(f"[launcher]   {name} (default: {doc['default']})", flush=True)
+        if "values" in doc:
+            for value, desc in doc["values"].items():
+                print(f"[launcher]     - {value}: {desc}", flush=True)
+        elif "description" in doc:
+            print(f"[launcher]     {doc['description']}", flush=True)
+
+
+def load_settings():
+    """Read settings.json plus the git-ignored settings.local.json override."""
+    settings = {k: v["default"] for k, v in OPTION_DOCS.items()}
+    settings.update({k: v for k, v in _read_json(SETTINGS_PATH).items() if not k.startswith("_")})
+    settings.update({k: v for k, v in _read_json(SETTINGS_LOCAL_PATH).items() if not k.startswith("_")})
+    mode = settings.get("town_npc_reroll_mode")
+    valid = OPTION_DOCS["town_npc_reroll_mode"]["values"]
+    if mode not in valid:
+        print(f"[launcher] WARNING: invalid town_npc_reroll_mode={mode!r}; "
+              f"using {OPTION_DOCS['town_npc_reroll_mode']['default']!r}", flush=True)
+        print_settings_help()
+        settings["town_npc_reroll_mode"] = OPTION_DOCS["town_npc_reroll_mode"]["default"]
+    return settings
+
+
+def _steam_library_roots():
+    roots = []
+    for steamapps in STEAM_LIBRARY_CANDIDATES:
+        if not os.path.isdir(steamapps):
+            continue
+        roots.append(steamapps)
+        vdf = os.path.join(steamapps, "libraryfolders.vdf")
+        try:
+            import re
+            text = open(vdf, "r", encoding="utf-8", errors="ignore").read()
+            for path in re.findall(r'"path"\s+"([^"]+)"', text):
+                lib = os.path.join(path.replace("\\\\", "\\"), "steamapps")
+                if os.path.isdir(lib) and lib not in roots:
+                    roots.append(lib)
+        except (FileNotFoundError, OSError):
+            pass
+    return roots
+
+
+def _executable_in(steamapps):
+    base = os.path.join(steamapps, "common", "DarkestDungeon")
+    for exe in GAME_EXE_NAMES:
+        for rel in (("_linux", exe), ("_windows", "win64", exe), ("_windows", "win64", "Darkest.exe")):
+            candidate = os.path.join(base, *rel)
+            if os.path.isfile(candidate):
+                return candidate
+    return None
+
+
+def resolve_game_path(settings):
+    """Find a valid game executable from local override, env, or Steam installs."""
+    configured = settings.get("game_path") or os.environ.get("DD_GAME_PATH")
+    if configured:
+        configured = os.path.abspath(os.path.expanduser(configured))
+        if os.path.isfile(configured):
+            return configured
+        print(f"[launcher] WARNING: configured game_path does not exist: {configured}", flush=True)
+    for steamapps in _steam_library_roots():
+        found = _executable_in(steamapps)
+        if found:
+            return found
+    print("[launcher] ERROR: could not find a Darkest Dungeon executable.", flush=True)
+    print("[launcher] Set \"game_path\" in settings.local.json (git-ignored) to the "
+          "game application, or set DD_GAME_PATH.", flush=True)
+    print("[launcher] See settings.local.json.example for the expected format.", flush=True)
+    return None
+
+
+def game_dir_for(game):
+    """Working directory to launch from (the DarkestDungeon game folder)."""
+    cur = os.path.dirname(os.path.abspath(game))
+    while True:
+        if os.path.basename(cur).lower() == "darkestdungeon":
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return os.path.dirname(os.path.dirname(os.path.abspath(game)))
+        cur = parent
 
 
 def discover_town_npc_variants():
@@ -199,6 +304,18 @@ def main():
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)
 
+    settings = load_settings()
+    print_settings_help()
+
+    game = resolve_game_path(settings)
+    if game is not None:
+        game_dir = game_dir_for(game)
+        print(f"[launcher] game executable: {game}", flush=True)
+    else:
+        game_dir = REPO
+        if not args.attach:
+            return 1
+
     device = frida.get_local_device()
     spawned = not args.attach
     if args.attach:
@@ -206,15 +323,14 @@ def main():
         session = device.attach(pid)
         print(f"[launcher] attached to pid {pid}")
     else:
-        pid = device.spawn([GAME, "-skipvalidation"], cwd=GAME_DIR)
+        pid = device.spawn([game, "-skipvalidation"], cwd=game_dir)
         session = device.attach(pid)
         print(f"[launcher] spawned pid {pid} (paused)")
 
     if not args.no_hooks:
-        skins = discover_monster_skins()
+        skins = discover_monster_skins(game_dir)
         print(f"[launcher] discovered monster skins for {len(skins)} classes", flush=True)
         npc_variants, npc_paths = discover_town_npc_variants()
-        settings = load_settings()
         print(f"[launcher] town NPC variants: {npc_variants}; mode={settings.get('town_npc_reroll_mode')}", flush=True)
         for path in HOOKS:
             with open(path, "r", encoding="utf-8") as f:
@@ -223,7 +339,7 @@ def main():
                 import json
                 cfg = ("var TOWN_NPC_VARIANTS = " + json.dumps(npc_variants) + ";\n"
                        "var TOWN_NPC_PATHS = " + json.dumps(npc_paths) + ";\n"
-                       "var TOWN_NPC_MODE = " + json.dumps(settings.get("town_npc_reroll_mode", "every_activation")) + ";\n")
+                       "var TOWN_NPC_MODE = " + json.dumps(settings["town_npc_reroll_mode"]) + ";\n")
                 source = cfg + source
             script = session.create_script(source, name=os.path.basename(path))
             script.on("message", on_message)
@@ -233,7 +349,7 @@ def main():
                 script.post({"type": "town_npcs", "payload": {
                     "variants": npc_variants,
                     "paths": npc_paths,
-                    "mode": settings.get("town_npc_reroll_mode", "every_activation"),
+                    "mode": settings["town_npc_reroll_mode"],
                 }})
             except Exception:
                 pass

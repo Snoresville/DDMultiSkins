@@ -1,3 +1,15 @@
 {
-  "town_npc_reroll_mode": "on_building_enter"
+  "town_npc_reroll_mode": "on_building_enter",
+  "_options": {
+    "town_npc_reroll_mode": {
+      "values": {
+        "on_building_enter": "Pick a new variant when entering a building or the provision screen (default).",
+        "once_per_visit": "Pick variants once per town visit and keep them for the rest of that visit.",
+        "every_activation": "Re-roll on every town activation (fires very frequently; for testing)."
+      }
+    },
+    "game_path": {
+      "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored)."
+    }
+  }
 }
