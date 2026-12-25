@@ -27,6 +27,7 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
 - `frida/hero_inplace_skins.js`, `frida/monster_multiskin.js` - the active hooks.
 - `frida/stage1_append_skel.js`, `frida/prefer_skin_group.js`, `frida/compensate_swap.js` - earlier approaches, kept for reference (not loaded).
 - `frida/research/` - read-only probes used to map the engine (skin list, SpineData states, root bones, activation).
+- `docs/ROADMAP.md` - roadmap of remaining work.
 - `docs/re-brief.md` - scope, target, boundary, done criteria.
 - `docs/re-result-note.md` - claims with coordinates and Evidence IDs.
 - `docs/re-evidence/` - exported REA evidence bundle.
@@ -50,11 +51,4 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
    Requires `frida` for Python (`python3 -m pip install --user frida`).
 3. Load a save, open a crusader's character panel and cycle the palette: skin H carries its own skeleton set, other skins fall back to the base skeleton.
 
-## Roadmap
-
-- [ ] Persist the hooks as a single loader script with automatic session setup.
-- [x] Monster multi-skin: populate `MonsterClass+0x600` and select a per-instance variation instead of the hardcoded 0.
-- [x] Test in combat (actor sprites hold one state per `.skel`).
-- [ ] Give monster skin selection a real per-instance index source instead of the random test index.
-- [ ] Handle more than one skin with a custom skeleton, and skeletons with animation sets that differ from the base.
-- [ ] Port to the Windows/Proton build.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the roadmap.

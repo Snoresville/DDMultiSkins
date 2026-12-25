@@ -161,7 +161,8 @@ function rewriteRaidFxPaths(clsName) {
     try {
       const slot = begin.add(i * 0x200);
       const cur = text(slot, 512);
-      if (!cur) continue;
+      // CollectRaidAssets runs for monster classes too; only touch hero fx paths.
+      if (!cur || !/^heroes\/[^/]+\//.test(cur)) continue;
       const file = cur.substring(cur.lastIndexOf("/") + 1);
       if (!file) continue;
       const classPath = "heroes/" + clsName + "/fx/" + file;
