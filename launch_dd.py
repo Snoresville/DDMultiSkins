@@ -336,8 +336,17 @@ def ensure_linux_gadget():
 
 def _proton_env(game_dir):
     """Build the Steam Proton environment for launching wine directly."""
-    steam = "/home/snoresville/.local/share/Steam"
-    proton = os.path.join(steam, "steamapps", "common", "Proton 11.0")
+    # Derive the Steam root from the resolved game path (no hardcoded user paths).
+    parts = os.path.normpath(game_dir).split(os.sep)
+    steamapps = os.sep + os.sep.join(parts[:parts.index("steamapps") + 1]) if "steamapps" in parts else None
+    steam = os.path.dirname(steamapps) if steamapps else os.path.expanduser("~/.local/share/Steam")
+    proton_candidates = [
+        os.path.join(steam, "steamapps", "common", name)
+        for name in ("Proton 11.0", "Proton Experimental", "Proton 10.0")
+    ]
+    proton = next((p for p in proton_candidates if os.path.isfile(os.path.join(p, "proton"))), None)
+    if proton is None:
+        raise RuntimeError("no Proton installation found under " + steam)
     compat = os.path.join(steam, "steamapps", "compatdata", "262060")
     env = {k: os.environ.get(k, "") for k in (
         "PATH", "HOME", "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
@@ -348,16 +357,20 @@ def _proton_env(game_dir):
                        os.path.join(proton, "files", "lib", "wine"),
         "WINEDEBUG": "-all", "WINEFSYNC": "1", "WINE_LARGE_ADDRESS_AWARE": "1",
         "PROTON_USE_XALIA": "1", "WINE_CRASH_REPORT_DIR": "/tmp/proton_crashreports",
-        "NVIDIA_WINE_DLL_DIR": "/run/host/usr/lib64/nvidia/wine",
         "WINEDLLOVERRIDES": "d3d11=n;d3d10core=n;d3d9=n;dxgi=n;d3d12=n;d3d12core=n;nvapi64=n;nvofapi64=n;nvapi=n;nvcuda=b",
-        "WINE_LD_PRELOAD": os.path.join(steam, "steamrt64", "gameoverlayrenderer.so") + ":" +
-                           os.path.join(steam, "steamrt32", "gameoverlayrenderer.so"),
         "STEAM_COMPAT_DATA_PATH": compat,
         "STEAM_COMPAT_CLIENT_INSTALL_PATH": steam,
         "SteamAppId": "262060",
         "LD_LIBRARY_PATH": os.path.join(proton, "files", "lib", "x86_64-linux-gnu") + ":" +
                            os.path.join(proton, "files", "lib", "aarch64-linux-gnu"),
     })
+    overlay64 = os.path.join(steam, "steamrt64", "gameoverlayrenderer.so")
+    if os.path.isfile(overlay64):
+        overlay32 = os.path.join(steam, "steamrt32", "gameoverlayrenderer.so")
+        env["WINE_LD_PRELOAD"] = overlay64 + (":" + overlay32 if os.path.isfile(overlay32) else "")
+    nvidia_dir = "/run/host/usr/lib64/nvidia/wine"
+    if os.path.isdir(nvidia_dir):
+        env["NVIDIA_WINE_DLL_DIR"] = nvidia_dir
     return env, proton
 
 
