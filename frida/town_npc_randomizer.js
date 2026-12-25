@@ -24,7 +24,8 @@ const TexLoad = new NativeFunction(va(0xc49120), "pointer", ["pointer", "pointer
 const GetRes = new NativeFunction(va(0xc44c60), "pointer", ["pointer", "pointer"]);
 function rm() { return ptr(0x31d7c58).readPointer(); }
 
-let variants = (typeof TOWN_NPC_VARIANTS !== "undefined") ? TOWN_NPC_VARIANTS : {}; // building -> [folder, ...]
+let variants = (typeof TOWN_NPC_VARIANTS !== "undefined") ? TOWN_NPC_VARIANTS : {}; // npc -> [folder, ...]
+let npcPaths = (typeof TOWN_NPC_PATHS !== "undefined") ? TOWN_NPC_PATHS : {};      // npc -> base game dir
 let mode = (typeof TOWN_NPC_MODE !== "undefined") ? TOWN_NPC_MODE : "every_activation"; // "every_activation" | "once_per_visit"
 let lastTownInstance = null;
 let lastBuildingRoll = {}; // building -> timestamp (ms)
@@ -71,7 +72,7 @@ function rerollTownNpcs(onlyBuilding) {
     const opts = variants[building];
     if (!opts || !opts.length) continue;
     const folder = opts[Math.floor(Math.random() * opts.length)];
-    const prefix = "campaign/town/buildings/" + building + "/";
+    const prefix = (npcPaths[building] || ("campaign/town/buildings/" + building)) + "/";
     for (const suffix of [building + ".character.png", building + ".dd.character.png"]) {
       const basePath = prefix + suffix;
       const chosen = prefix + folder + "/" + suffix;
@@ -112,6 +113,20 @@ Interceptor.attach(va(0xf6e6f0), { // NoveltyTracker::visitBuilding
   }
 });
 
+let lastNpcRoll = {}; // npc -> timestamp (ms)
+Interceptor.attach(va(0x1002980), { // TownUI::Panel::ProvisionSelect::OnEnterStart()
+  onEnter(args) {
+    try {
+      if (mode !== "on_building_enter") return;
+      const now = Date.now();
+      if (lastNpcRoll.provision && now - lastNpcRoll.provision < 800) return;
+      lastNpcRoll.provision = now;
+      dbg({ m: "buildingEnter", building: "provision" });
+      rerollTownNpcs("provision");
+    } catch (e) { dbg({ m: "buildingErr", err: String(e) }); }
+  }
+});
+
 Interceptor.attach(va(0xd186e0), { // TownController::SetInputActive(bool)
   onEnter(args) {
     try {
@@ -128,6 +143,7 @@ Interceptor.attach(va(0xd186e0), { // TownController::SetInputActive(bool)
 recv(function (m) {
   if (m && m.type === "town_npcs" && m.payload) {
     variants = m.payload.variants || {};
+    npcPaths = m.payload.paths || npcPaths;
     mode = m.payload.mode || "every_activation";
     const counts = {};
     for (const b in variants) counts[b] = variants[b].length;
