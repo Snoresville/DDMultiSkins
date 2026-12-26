@@ -13,10 +13,15 @@
 //    before Actor+0xb68 is written).
 //  - SpineSprite::OverrideAtlasTextures: covers the character-panel preview
 //    sprite, which is not attached to an Actor; its single idle slot is rebuilt
-//    from the selected skin's idle skeleton, with root-bone flip compensation.
-const MAIN = Process.enumerateModules()[0];
-const BASE = MAIN.base;
-function va(a) { return BASE.add(a - 0x400000); }
+//    from the selected skin's idle skeleton.
+//
+// Addresses, struct offsets and the calling convention come from targets.js.
+// DD_PROFILE.hero_features lists the parts that are enabled for this target:
+//   "skeletons"  per-skin skeletons on hero actors
+//   "panel"      the character-panel preview
+//   "shared"     class-wide fx, icons and guild header
+const FEATURES = T.profile.hero_features || [];
+function enabled(name) { return FEATURES.indexOf(name) >= 0; }
 function text(p, max) {
   try {
     if (!p || p.isNull()) return null;
@@ -27,32 +32,31 @@ function text(p, max) {
   } catch (e) { return null; }
 }
 
-const mallocAddr = Module.findGlobalExportByName ? Module.findGlobalExportByName("malloc") : Module.getGlobalExportByName("malloc");
-const malloc = new NativeFunction(mallocAddr, "pointer", ["size_t"]);
-const Load = new NativeFunction(va(0xa691d0), "void", ["pointer", "pointer", "int", "pointer"]);
-const TexLoad = new NativeFunction(va(0xc49120), "pointer", ["pointer", "pointer", "int"]);
-const GetRes = new NativeFunction(va(0xc44c60), "pointer", ["pointer", "pointer"]);
-const FileExists = new NativeFunction(va(0xa5fb20), "int", ["pointer", "int", "pointer"]);
-const SkeletonCreate = new NativeFunction(va(0x124f100), "pointer", ["pointer"]);
-const AnimStateDataCreate = new NativeFunction(va(0x124d780), "pointer", ["pointer"]);
-const AnimStateCreate = new NativeFunction(va(0x124cac0), "pointer", ["pointer"]);
-const SetToSetupPose = new NativeFunction(va(0x124f770), "void", ["pointer"]);
-const UpdateWorld = new NativeFunction(va(0x124f6b0), "void", ["pointer"]);
-const SetAnim = new NativeFunction(va(0xa74b30), "int", ["pointer", "pointer", "int", "int"]);
-const GetAnimName = new NativeFunction(va(0xa75ed0), "pointer", ["pointer"]);
-const SpriteUpdate = new NativeFunction(va(0xa74cc0), "void", ["pointer", "float"]);
-const fnBuf = Memory.alloc(32); fnBuf.writeByteArray(new Uint8Array(32));
-function rm() { return ptr(0x31d7c58).readPointer(); }
-function sm() { return ptr(0x1d895f0).readPointer(); }
+const native = (name, ret, args) => new NativeFunction(T.fn(name), ret, args, T.abi);
+const Load = native("LoadSpineData", "pointer", ["pointer", "pointer", "int", "pointer"]);
+const TexLoad = native("TexLoad", "pointer", ["pointer", "pointer", "int"]);
+const GetRes = native("GetRes", "pointer", ["pointer", "pointer"]);
+const SkeletonCreate = native("SkeletonCreate", "pointer", ["pointer"]);
+const AnimStateCreate = native("AnimStateCreate", "pointer", ["pointer"]);
+const SetToSetupPose = native("SetToSetupPose", "void", ["pointer"]);
+const UpdateWorld = native("UpdateWorld", "void", ["pointer"]);
+const SetAnim = native("SpineSetAnimation", "uint8", ["pointer", "pointer", "int", "int"]);
+// Windows inlined FileExists(mount, path); its helper takes the device instead.
+const FileExists = T.fn("FileExistsOnDevice")
+  ? native("FileExistsOnDevice", "uint8", ["pointer", "pointer", "pointer"])
+  : native("FileExists", "uint8", ["pointer", "int", "pointer"]);
+const fnBuf = Memory.alloc(64); fnBuf.writeByteArray(new Uint8Array(64)); // empty std::function
+function rm() { return T.g("ResourceManager").readPointer(); }
+function sm() { return T.g("StorageManager").readPointer(); }
 
 const PANEL_MAX_STATES = 6;
 const heroClasses = {};   // ActorClass ptr -> true
-const actorSprite = {};   // SpineSprite ptr -> true (belongs to a Hero actor)
+let inSetColour = 0;       // > 0 while Actor::SetColourVariation runs
 const curSkinRootByClass = {}; // className -> skin root path (or null)
 const clsByClass = {};       // className -> ActorClass pointer
 const classRootPaths = {};  // class-root shared resource paths (fx .skel, icons_equip, ability pngs, guild header) -> kind
 const existence = {};     // path -> bool
-const originals = {};     // spriteKey:slot -> { res, id, rootBytes }
+const originals = {};     // spriteKey:slot -> { res, id, rootBytes, skel }
 const pending = [];       // { sprite, slot, handle, path, flip }
 let dbgCount = 0;
 function dbg(o) { if (dbgCount < 600) { dbgCount++; try { send(o); } catch (e) {} } }
@@ -60,7 +64,8 @@ function dbg(o) { if (dbgCount < 600) { dbgCount++; try { send(o); } catch (e) {
 function fileExists(path) {
   if (path in existence) return existence[path];
   let r = false;
-  try { r = FileExists(sm(), 1, Memory.allocUtf8String(path)) !== 0; } catch (e) {}
+  try { const mount = T.fn("FileExistsOnDevice") ? sm().add(T.off("StorageManager.dataDevice")).readPointer() : 1;
+    r = FileExists(sm(), mount, Memory.allocUtf8String(path)) !== 0; } catch (e) {}
   existence[path] = r;
   return r;
 }
@@ -84,7 +89,7 @@ function resourceEntry(handleHex) {
                        handleHex.substring(2, 4) + handleHex.substring(0, 2), 16) | 0;
   const gen = parseInt(handleHex.substring(14, 16) + handleHex.substring(12, 14) +
                        handleHex.substring(10, 12) + handleHex.substring(8, 10), 16) | 0;
-  const entries = rm().add(0x68).readPointer();
+  const entries = rm().add(T.off("ResourceManager.entries")).readPointer();
   if (entries.isNull() || idx < 0) return null;
   const entry = entries.add(idx * 0x120);
   if (entry.add(0x114).readS32() !== gen) return null;
@@ -132,7 +137,14 @@ function swapOneResource(path, clsName, rel, root, handles, origRes, kind, mgr) 
       dbg({ m: "swapRes", path, skinPath, kind, swapped: !!(skinRes && !skinRes.isNull()), res: target.toString() });
   } catch (e) { dbg({ m: "swapErr", path, err: String(e) }); }
 }
+// Class-wide resources sit directly in heroes/<class>/ or in fx/ and icons_equip/.
+// Skin folders are not shared, and anim/ is handled per sprite: swapping it here
+// would hand the selected skin's skeletons to every other hero of the class.
+function isSharedPath(path) {
+  return /^heroes\/[^\/]+\/((fx|icons_equip)\/)?[^\/]+$/.test(path);
+}
 function swapClassTextures(clsName) {
+  if (!enabled("shared")) return;
   const root = curSkinRootByClass[clsName];
   if (!root) return;
   const mgr = rm();
@@ -145,16 +157,17 @@ function swapClassTextures(clsName) {
     if (m && m[1] === clsName) swapOneResource(path, clsName, m[2], root, skelHandles, origSkelRes, "skel", mgr);
   }
 }
-// ActorClass+0x5e8 holds the 512-byte fx .skel path strings collected by
+// ActorClass.fx holds the 512-byte fx .skel path strings collected by
 // ActorClass::CollectRaidAssets from heroes/<class>/fx/. Point them at the
 // selected skin's fx/ files when the skin provides them, so raid fx SpineData
 // (and its .atlas dependency) load from the skin.
 function rewriteRaidFxPaths(clsName) {
+  if (!enabled("shared")) return;
   const cls = clsByClass[clsName];
   if (!cls) return;
   const root = curSkinRootByClass[clsName];
-  const begin = cls.add(0x5e8).readPointer();
-  const end = cls.add(0x5f0).readPointer();
+  const begin = cls.add(T.off("ActorClass.fx")).readPointer();
+  const end = cls.add(T.off("ActorClass.fx") + 8).readPointer();
   if (begin.isNull() || end.isNull()) return;
   const count = end.sub(begin).toInt32() / 0x200;
   for (let i = 0; i < count; i++) {
@@ -192,8 +205,8 @@ function isHeroClass(cls) {
   if (key in heroClasses) return heroClasses[key];
   let found = false;
   try {
-    const begin = ptr(0x36baae0).readPointer();
-    const end = ptr(0x36baae8).readPointer();
+    const begin = T.g("HeroClasses").readPointer();
+    const end = T.g("HeroClasses").add(8).readPointer();
     const n = end.sub(begin).toInt32() / 8;
     for (let i = 0; i < n; i++) if (begin.add(i * 8).readPointer().equals(cls)) { found = true; break; }
   } catch (e) {}
@@ -211,8 +224,19 @@ function queue(sprite, slot, path, flip) {
   dropSlot(sprite, slot);
   pending.push({ sprite, slot, handle: handleFor(path), path, flip });
 }
+// Sprite addresses are reused, so a record only counts while the slot still
+// holds the skeleton this script put there. Otherwise it describes a dead sprite.
+function originalFor(sprite, slot) {
+  const key = sprite.toString() + ":" + slot;
+  const orig = originals[key];
+  if (!orig) return null;
+  const { begin, count } = stateCount(sprite);
+  if (slot < count && begin.add(slot * 0x30 + 0x10).readPointer().equals(orig.skel)) return orig;
+  delete originals[key];
+  return null;
+}
 function queueRestore(sprite, slot) {
-  const orig = originals[sprite.toString() + ":" + slot];
+  const orig = originalFor(sprite, slot);
   if (!orig) return;
   if (pending.some((p) => p.sprite.equals(sprite) && p.slot === slot && !p.handle)) return;
   dropSlot(sprite, slot);
@@ -229,7 +253,7 @@ function dropSlot(sprite, slot) {
 // when the selected skin has no file for them.
 function queueActor(cls, sprite, index) {
   const root = skinRootAt(cls, index);
-  const { begin, count } = vecInfo(cls.add(0x5d0));
+  const { begin, count } = vecInfo(cls.add(T.off("ActorClass.skeletons")));
   const slots = stateCount(sprite).count;
   const animRoot = root ? normRoot(root) + "/anim/" : null;
   for (let i = 0; i < count && i < slots; i++) {
@@ -244,18 +268,18 @@ function queueActor(cls, sprite, index) {
   }
 }
 function skinRootAt(cls, index) {
-  const { begin, count } = vecInfo(cls.add(0x600));
+  const { begin, count } = vecInfo(cls.add(T.off("ActorClass.skins")));
   if (index < 0 || index >= count) return null;
   return text(begin.add(index * 512), 512);
 }
 // Re-pose the sprite through the game's own binding after a rebuild.
 function rebind(sprite) {
   try {
-    const name = GetAnimName(sprite);
-    if (!name || name.isNull()) return;
+    const anim = sprite.readPointer();
+    if (anim.isNull()) return;
+    const name = anim.readPointer();
     sprite.writePointer(ptr(0));
-    SetAnim(sprite, name, 1, 0);
-    SpriteUpdate(sprite, 0);
+    SetAnim(sprite, name, 1, 0); // ends with SpineSprite::Update(0)
   } catch (e) {}
 }
 
@@ -266,7 +290,7 @@ function applyOne(p) {
   if (p.slot >= count) return true; // sprite was recreated: drop
   const key = sprite.toString() + ":" + p.slot;
   const el = begin.add(p.slot * 0x30);
-  let orig = originals[key];
+  let orig = originalFor(sprite, p.slot);
   let target;
   if (p.handle) {
     target = GetRes(rm(), p.handle);
@@ -285,30 +309,43 @@ function applyOne(p) {
     target = orig.res;
   }
   if (el.add(8).readPointer().equals(target)) return true; // already this data
+  const data = target.add(0x10).readPointer();
+  const mix = target.add(0x18).readPointer();
+  if (data.isNull() || mix.isNull()) { dbg({ m: "badSkeleton", slot: p.slot, path: p.path }); return true; }
+  const fresh = !orig;
   if (!orig) {
     const oldSkel = el.add(0x10).readPointer();
     const oldRoot = oldSkel.isNull() ? null : oldSkel.add(0x18).readPointer();
     orig = {
-      res: el.add(8).readPointer(),
+      // The game resolves this pointer lazily, so it can still be null here.
+      res: el.add(8).readPointer().isNull() ? GetRes(rm(), el) : el.add(8).readPointer(),
       id: new Uint8Array(el.readByteArray(8)),
       rootBytes: oldRoot && !oldRoot.isNull() ? new Uint8Array(oldRoot.add(0x40).readByteArray(16)) : null,
     };
-    originals[key] = orig;
+    if (orig.res.isNull()) { dbg({ m: "noBase", slot: p.slot, path: p.path }); return true; }
   }
   try {
-    const data = target.add(0x10).readPointer();
+    // Build the slot the way SpineSprite::AddSpineData does: shared mix data,
+    // the sprite's event listener, and the flip flags of the slot it replaces.
+    const oldSkel = el.add(0x10).readPointer();
     const skel = SkeletonCreate(data);
-    const asd = AnimStateDataCreate(data);
-    const as = AnimStateCreate(asd);
+    const as = AnimStateCreate(mix);
+    as.add(0x10).writePointer(T.fn("SpineListener"));
+    as.add(0x28).writePointer(sprite);
+    if (!oldSkel.isNull()) skel.add(0x64).writeByteArray(oldSkel.add(0x64).readByteArray(8));
+    SetToSetupPose(skel);
+    UpdateWorld(skel);
+    // Fully built: only now touch the live slot.
+    orig.skel = skel;
+    if (fresh) originals[key] = orig;
     el.add(8).writePointer(target);
     el.add(0x10).writePointer(skel);
     el.add(0x18).writePointer(as);
     if (p.handle) { try { el.writeByteArray(new Uint8Array(p.handle.readByteArray(8))); } catch (e) {} }
     else el.writeByteArray(orig.id);
-    SetToSetupPose(skel);
-    UpdateWorld(skel);
-    // Panel preview does not apply the combat flip: reuse the base root scale.
-    if (p.flip && p.handle && orig.rootBytes) {
+    // Panel workaround verified on Linux only. These are the root bone's computed
+    // world values, which UpdateWorld overwrites, so other targets do not use it.
+    if (T.target === "linux" && p.flip && p.handle && orig.rootBytes) {
       const root = skel.add(0x18).readPointer();
       if (!root.isNull()) root.add(0x40).writeByteArray(orig.rootBytes);
     }
@@ -331,9 +368,9 @@ function flushPending(sprite) {
 // Apply queued rebuilds right before the game binds an animation. The rebuild
 // clears the sprite's current-animation pointer, so the game re-searches and
 // re-establishes its own active index afterwards.
-Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
+if (enabled("skeletons") || enabled("panel")) Interceptor.attach(T.fn("SpineSetAnimation"), { // SpineSprite::SetAnimation
   onEnter(args) {
-    this.sprite = args[0];
+    this.sprite = T.arg(this, args, 0);
     this.others = [];
     try {
       // Retry every pending rebuild, not just this sprite's: a panel sprite is
@@ -364,15 +401,17 @@ Interceptor.attach(va(0xa74b30), { // SpineSprite::SetAnimation
 
 // Hero actor: every variation change (load, restore, palette click).
 const seenClass = {};
-Interceptor.attach(va(0xd70670), { // Actor::SetColourVariation
+Interceptor.attach(T.fn("SetColour"), { // Actor::SetColourVariation
   onEnter(args) {
     this.sprite = null;
+    inSetColour++;
     try {
-      const actor = args[0];
-      const index = args[1].toInt32();
-      const cls = actor.add(0x1300).readPointer();
-      if (cls.isNull()) return;
-      const isHero = isHeroClass(cls);
+      const actor = T.arg(this, args, 0);
+      const index = T.arg(this, args, 1).toInt32();
+      // Monsters keep their class elsewhere, so this is only valid for heroes.
+      const cls = actor.add(T.off("Actor.class")).readPointer();
+      if (cls.isNull() || !isHeroClass(cls)) return;
+      const isHero = true;
       const ckey = cls.toString();
       // Track the selected skin's root for this class so fx path rewrites work.
       const clsName = text(cls.add(0x48), 64);
@@ -382,15 +421,13 @@ Interceptor.attach(va(0xd70670), { // Actor::SetColourVariation
         swapClassTextures(clsName);
         rewriteRaidFxPaths(clsName);
       } catch (e) { dbg({ m: "swapErr", cls: clsName, err: String(e) }); }
-      const sprite = actor.add(0x10e0).readPointer();
+      const sprite = actor.add(T.off("Actor.sprite")).readPointer();
       if (!seenClass[ckey]) seenClass[ckey] = 0;
       if (seenClass[ckey] < 40) {
         seenClass[ckey]++;
         dbg({ m: "variation", cls: text(cls.add(0x48), 64), isHero, index, sprite: sprite.toString(), states: sprite.isNull() ? -1 : stateCount(sprite).count });
       }
-      if (!isHero) return;
-      if (sprite.isNull()) return;
-      actorSprite[sprite.toString()] = true;
+      if (sprite.isNull() || !enabled("skeletons")) return;
       queueActor(cls, sprite, index);
       this.sprite = sprite;
     } catch (e) { dbg({ actorError: String(e) }); }
@@ -398,6 +435,7 @@ Interceptor.attach(va(0xd70670), { // Actor::SetColourVariation
   // Apply synchronously so the palette change is visible immediately instead
   // of waiting for the next animation bind of any sprite.
   onLeave() {
+    inSetColour--;
     if (!this.sprite) return;
     try { if (flushPending(this.sprite)) rebind(this.sprite); } catch (e) {}
   }
@@ -407,19 +445,20 @@ Interceptor.attach(va(0xd70670), { // Actor::SetColourVariation
 // slot from the selected skin, or restore the base idle when the skin has none.
 const panelSeen = {};
 const panelTries = {};
-Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
+if (enabled("panel")) Interceptor.attach(T.fn("SpineOverrideAtlasTextures"), { // SpineSprite::OverrideAtlasTextures
   onEnter(args) {
     try {
-      const sprite = args[0];
+      if (inSetColour > 0) return; // the actor's own sprite, handled above
+      const sprite = T.arg(this, args, 0);
+      const pathArg = T.arg(this, args, 1);
       const skey = sprite.toString();
       if (!panelSeen[skey]) {
         panelSeen[skey] = true;
-        dbg({ m: "atlas", sprite: skey, path: text(args[1], 512), count: stateCount(sprite).count, actor: actorSprite[skey] === true });
+        dbg({ m: "atlas", sprite: skey, path: text(pathArg, 512), count: stateCount(sprite).count });
       }
-      if (actorSprite[skey] === true) return; // actor handled above
       const { count } = stateCount(sprite);
       if (count > PANEL_MAX_STATES) return;
-      const path = text(args[1], 512) || "";
+      const path = text(pathArg, 512) || "";
       const m = /^heroes\/([^\/]+)\/([^\/]+)\//.exec(path);
       if (!m) return;
       const clsName = m[1];
@@ -446,28 +485,28 @@ Interceptor.attach(va(0xa76650), { // SpineSprite::OverrideAtlasTextures
 });
 
 // Record class-root texture handles as they are created.
-Interceptor.attach(va(0xc49120), { // TextureFactory::CreateTexture(outHandle, path, flags)
+if (enabled("shared")) Interceptor.attach(T.fn("TexLoad"), { // TextureFactory::CreateTexture(outHandle, path, flags)
   onEnter(args) {
-    this.out = args[0];
-    this.path = text(args[1], 512);
+    this.out = T.arg(this, args, 0);
+    this.path = text(T.arg(this, args, 1), 512);
   },
   onLeave() {
     try {
       if (!this.out || !this.path) return;
-      if (!/^heroes\/[^/]+\//.test(this.path) || this.path.indexOf("//") >= 0) return;
+      if (!isSharedPath(this.path)) return;
       if (!(this.path in texHandles)) texHandles[this.path] = hexBytes(this.out, 16);
     } catch (e) {}
   }
 });
-Interceptor.attach(va(0xc3fab0), { // SpineDataFactory::CreateSpineData(outHandle, path, bool, callback)
+if (enabled("shared")) Interceptor.attach(T.fn("SpineDataCreate"), { // SpineDataFactory::CreateSpineData(outHandle, path, bool, callback)
   onEnter(args) {
-    this.out = args[0];
-    this.path = text(args[1], 512);
+    this.out = T.arg(this, args, 0);
+    this.path = text(T.arg(this, args, 1), 512);
   },
   onLeave() {
     try {
       if (!this.out || !this.path) return;
-      if (!/^heroes\/[^/]+\//.test(this.path) || this.path.indexOf("//") >= 0) return;
+      if (!isSharedPath(this.path)) return;
       if (!(this.path in skelHandles)) {
         skelHandles[this.path] = hexBytes(this.out, 16);
         if (this.path.indexOf("heroes/crusader") >= 0 || this.path.indexOf("/fx/") >= 0)
@@ -476,8 +515,8 @@ Interceptor.attach(va(0xc3fab0), { // SpineDataFactory::CreateSpineData(outHandl
     } catch (e) {}
   }
 });
-Interceptor.attach(va(0xd82600), { // ActorClass::CollectRaidAssets(bool)
-  onEnter(args) { this.cls = args[0]; },
+if (enabled("shared")) Interceptor.attach(T.fn("CollectRaidAssets"), { // ActorClass::CollectRaidAssets(bool)
+  onEnter(args) { this.cls = T.arg(this, args, 0); },
   onLeave() {
     try {
       if (this.cls && !this.cls.isNull()) {
@@ -487,4 +526,4 @@ Interceptor.attach(va(0xd82600), { // ActorClass::CollectRaidAssets(bool)
     } catch (e) {}
   }
 });
-send({ status: "hero_inplace_skins armed (in-place SpineData rebuild)" });
+send({ status: "hero_inplace_skins armed (in-place SpineData rebuild)", target: T.target, features: FEATURES });

@@ -37,7 +37,12 @@
       "ActorClass.skeletons": "0x5d0",
       "ActorClass.fx": "0x5e8",
       "ActorClass.skins": "0x600"
-    }
+    },
+    "hero_features": [
+      "skeletons",
+      "panel",
+      "shared"
+    ]
   },
   "windows": {
     "image_base": "0x140000000",
@@ -66,7 +71,8 @@
       "HeroClasses": "0x142c3c308"
     },
     "enabled_hooks": [
-      "town_npc_randomizer.js"
+      "town_npc_randomizer.js",
+      "hero_inplace_skins.js"
     ],
     "notes": "Stripped MSVC PE (no PDB), ASLR-enabled: addresses are preferred-base VAs, rebased by targets.js. TownController::SetInputActive is inlined, so only on_building_enter rerolls are available. Hooks are listed in enabled_hooks once their addresses are mapped.",
     "pe_timestamp": 1793378434,
@@ -80,6 +86,10 @@
       "ActorClass.skeletons": "0x5b0",
       "ActorClass.fx": "0x5c8",
       "ActorClass.skins": "0x5e0"
-    }
+    },
+    "hero_features": [
+      "skeletons",
+      "panel"
+    ]
   }
 }

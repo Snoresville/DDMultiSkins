@@ -191,7 +191,18 @@ Differences every ported hook must handle (use the `T` helpers in `frida/targets
 
 **Keep the gadget out of `wineserver`.** It forks to daemonise, which kills the gadget's threads; `exit()` then hangs in the gadget's destructor (seen with `eu-stack`) while still holding the prefix lock, so the next launch blocks forever with no window. `launch_dd.py` starts `wineserver` without `LD_PRELOAD` first, and refuses to launch while hung servers from older runs exist.
 
-`hero_inplace_skins.js` and `monster_multiskin.js` still use hardcoded Linux addresses and offsets, and are not in the Windows `enabled_hooks`.
+### Hero hook (2026-12-26)
+
+`hero_inplace_skins.js` now takes everything from `frida/targets.json`, and `hero_features` selects which parts run per target. Windows runs `skeletons` and `panel`; `shared` (fx, icons, guild header) is ported but not enabled or tested there.
+
+- Offsets were checked in-game with `frida/research/hero_layout_probe.js` (`launch_dd.py --probe`): no failures across all 20 hero classes. On Windows `Actor` holds its sprite at `+0x10c0` and class at `+0x1320`; `ActorClass` lists are at `+0x5b0` (skeletons), `+0x5c8` (fx), `+0x5e0` (skins).
+- In-game result: the user confirmed it looks right. The log shows skins H (14 skeletons) and I (3) rebuilt and restored over repeated palette cycles, plus the panel, with no errors. A save reload was not seen in that log.
+- Rebuilt slots now match `SpineSprite::AddSpineData` on both builds: mix data from `SpineData+0x18`, the listener at `spAnimationState+0x10` with its owner at `+0x28`, and flip flags at `spSkeleton+0x64/0x68`.
+- Saved originals are only trusted while the slot still holds the skeleton this script built, because sprite addresses are reused.
+- The panel root-bone workaround runs on Linux only. It writes computed world values (`spBone+0x40..0x4c`) that `UpdateWorld` overwrites, and Windows looks right without it.
+- **The shared script has not been run on Linux since this change**; the Linux depot was not installed.
+
+`monster_multiskin.js` still uses hardcoded Linux addresses and offsets, and is not in the Windows `enabled_hooks`.
 
 ## Next steps
 
