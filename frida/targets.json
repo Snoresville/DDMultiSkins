@@ -2,6 +2,7 @@
   "linux": {
     "image_base": "0x400000",
     "binary_name": "darkest.bin.x86_64",
+    "sha256": "3676b45190f71c6cbb0c8f79f0ff4e557571359dd5eb2b588cc76c12c1705e09",
     "functions": {
       "TexLoad": "0xc49120",
       "GetRes": "0xc44c60",

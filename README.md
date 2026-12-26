@@ -60,6 +60,7 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
 - `frida/hero_inplace_skins.js`, `frida/monster_multiskin.js`, `frida/town_npc_randomizer.js`, `frida/linux_mod_titles.js` - the active hooks.
 - `frida/targets.json`, `frida/targets.js` - per-build addresses and offsets, and the helpers that use them.
 - `frida/stage1_append_skel.js`, `frida/prefer_skin_group.js`, `frida/compensate_swap.js` - earlier approaches, kept for reference (not loaded).
+- `tests/` - automated tests, see [Testing](#testing).
 - `frida/research/` - probes used to map the engine, plus `anim_trace.js`, which records every animation the game plays.
 - `docs/ROADMAP.md` - roadmap of remaining work.
 - `docs/HANDOFF.md` - engine facts, design decisions and test results.
@@ -107,6 +108,27 @@ The game loads enabled Workshop and local mods itself, and the hooks look skins 
 The launcher compares each skin picture with the atlas it will be drawn with, in every installed mod (enabled or not). It prints a short summary before the game starts, and details after it closes for the skins used in that session. Both are also in `logs/launcher.log`. Differences in shape under 5% are not reported. `--no-hooks` skips the check.
 
 ## Testing
+
+### Without playing
+
+```bash
+python3 tests/run.py           # everything, a few seconds
+python3 tests/run.py monster   # only the files with "monster" in their name
+```
+
+| File | Checks |
+|---|---|
+| `test_hero_skins.py` | Skeletons, panel preview, effects, skill and equipment icons follow the skin and are restored; two heroes of one class keep their own effects |
+| `test_monster_skins.py` | Random skins, their skeletons and effects; disabled mods are skipped |
+| `test_monster_art.py` | Reading art files; each skin's own animations, effects and offsets per skill |
+| `test_skin_warnings.py` | Warnings about pictures that do not fit their `.atlas` |
+| `test_linux_mod_titles.py` | Local mod titles, with the Linux game's own `project.xml` reader |
+
+The hero and monster tests load the unmodified hooks on top of the real `Darkest.exe` code in a helper process, with files, graphics and Steam faked. The title test starts the Linux game frozen and never lets it run. No test opens the game or touches a save, so it can stay open.
+
+They need the mapped build of `Darkest.exe` or `darkest.bin.x86_64`, from the Steam library or a copy in the git-ignored `source/windows/` or `source/linux/`. A test without its executable is reported as skipped. They cannot tell whether something *looks* right, and the hero and monster hooks are only tested against the Windows build, so changes still need a run in the game.
+
+### In the game
 
 1. Symlink `mod/` into the game's `mods/` folder as `ZZPrototype`, and enable the mod in your save.
 2. Close any running game instance, then launch from this repo so the hooks load before the game starts:

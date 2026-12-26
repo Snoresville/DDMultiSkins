@@ -16,6 +16,7 @@ Act liberally in creating logging for the feature under test, and use the agenti
 - frida/research: Probes, loaded with `launch_dd.py --probe`. Older ones hardcode Linux addresses.
 - logs: Not present upon initial clone. Git-ignored.
 - tools: Not present upon initial clone. Git-ignored; holds the downloaded Frida Gadget.
+- tests: Automated tests, run with `python3 tests/run.py` in a few seconds. Run them after changing a hook, `frida/targets.json` or `launch_dd.py`, and add a check for each bug fixed. They do not replace testing in the game.
 - mod: A prototype mod that demonstrates the minimum amount of verifiable work.
 
 ## Targets
