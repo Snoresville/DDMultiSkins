@@ -18,10 +18,13 @@
       "MonsterSetMonsterClass": "0xf3cae0",
       "SpineDataCreate": "0xc3fab0",
       "CollectRaidAssets": "0xd82600",
+      "BattleDoSkill": "0xeec7c0",
+      "AddCommonFx": "0xd84100",
       "NoveltyVisitBuilding": "0xf6e6f0",
       "ProvisionOnEnterStart": "0x1002980",
       "TownSetInputActive": "0xd186e0",
-      "SpineListener": "0xa73970"
+      "SpineListener": "0xa73970",
+      "ReadProjectXml": "0xc505c0"
     },
     "globals": {
       "ResourceManager": "0x31d7c58",
@@ -32,12 +35,17 @@
     "offsets": {
       "ResourceManager.entries": "0x68",
       "StorageManager.dataDevice": "0x38",
+      "ProjectMetadata.title": "0x800",
       "Actor.sprite": "0x10e0",
       "Actor.spriteFx": "0x10e8",
       "Actor.class": "0x1300",
       "ActorClass.skeletons": "0x5d0",
       "ActorClass.fx": "0x5e8",
       "ActorClass.fxData": "0xf8",
+      "ActorClass.defendOffset": "0x258",
+      "CombatSkill.id": "0x8",
+      "CombatSkill.anim": "0x9c",
+      "CombatSkill.areaOffsets": "0x370",
       "ActorClass.skins": "0x600",
       "Monster.class": "0x1460",
       "HeroClass.combatSkills": "0xbf0",
@@ -71,7 +79,9 @@
       "SpineListener": "0x140257cb0",
       "CollectRaidAssets": "0x14048c600",
       "MonsterSetMonsterClass": "0x1405fd930",
-      "VectorAllocate": "0x140235680"
+      "VectorAllocate": "0x140235680",
+      "BattleDoSkill": "0x1405b9b50",
+      "AddCommonFx": "0x14048e400"
     },
     "globals": {
       "ResourceManager": "0x14118dfd8",
@@ -96,6 +106,10 @@
       "ActorClass.skeletons": "0x5b0",
       "ActorClass.fx": "0x5c8",
       "ActorClass.fxData": "0xf8",
+      "ActorClass.defendOffset": "0x258",
+      "CombatSkill.id": "0x8",
+      "CombatSkill.anim": "0x9c",
+      "CombatSkill.areaOffsets": "0x370",
       "ActorClass.skins": "0x5e0",
       "Monster.class": "0x1468",
       "HeroClass.combatSkills": "0xbd0",

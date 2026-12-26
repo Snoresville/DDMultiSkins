@@ -2,7 +2,7 @@
 
 Date: 2026-12-23, last updated 2026-12-26
 Target: Darkest Dungeon 1 (2016, Red Hook Studios), Steam app 262060
-Current state: see [Effects, icons and monsters on Windows](#effects-icons-and-monsters-on-windows-2026-12-26). Earlier sections are kept as history; addresses in them are for the Linux build.
+Current state: see [Effects, icons and monsters on Windows](#effects-icons-and-monsters-on-windows-2026-12-26) and [Monster art files and Linux mod titles](#monster-art-files-and-linux-mod-titles-2026-12-26). Earlier sections are kept as history; addresses in them are for the Linux build.
 Primary artifact: `_linux/darkest.bin.x86_64`
 SHA-256: `3676b45190f71c6cbb0c8f79f0ff4e557571359dd5eb2b588cc76c12c1705e09`
 Tools: REA 7.1.0 (Hopper Disassembler provider, Frida runtime), frida-python 17.32.1, ImageMagick
@@ -204,7 +204,7 @@ Differences every ported hook must handle (use the `T` helpers in `frida/targets
 - Rebuilt slots now match `SpineSprite::AddSpineData` on both builds: mix data from `SpineData+0x18`, the listener at `spAnimationState+0x10` with its owner at `+0x28`, and flip flags at `spSkeleton+0x64/0x68`.
 - Saved originals are only trusted while the slot still holds the skeleton this script built, because sprite addresses are reused.
 - The panel root-bone workaround runs on Linux only. It writes computed world values (`spBone+0x40..0x4c`) that `UpdateWorld` overwrites, and Windows looks right without it.
-- **The shared script has not been run on Linux since this change**; the Linux depot was not installed.
+- The shared script has since been run on Linux without hook errors (2026-12-26).
 
 ### Effects, icons and monsters on Windows (2026-12-26)
 
@@ -232,15 +232,38 @@ Differences every ported hook must handle (use the `T` helpers in `frida/targets
 | Active skill icons after a skin change | User confirmed |
 | Zealous Accusation effect after a skin change | User confirmed |
 | `xelsword_futa_crusader_I` camp and attack poses, after adding its missing `.atlas`/`.skel` | User confirmed |
-| Monster skins | 9 spawns of 5 classes in the last session, no hook errors, no access violations; looks in combat not yet confirmed |
+| Monster skins | 9 spawns of 5 classes in the last session, no hook errors, no access violations; user confirmed they work well |
 | Workshop skin with its own skeleton | Not tested |
-| Shared hooks on the Linux build | Not run; that build is not installed |
+| Shared hooks on the Linux build | See the next section |
 
 **Debugging aids.** `--crash-log` writes Wine exceptions to `logs/wine_crash.log`. `--probe frida/research/anim_trace.js` writes every animation bind to `logs/anim_trace.log`, flushed per line so it survives a crash; `ok=0` means the animation was not found.
 
 **Not our bug:** with the Turbo mod, a crusader's riposte does damage but shows no animation unless another mod's `crusader.art.darkest` has a matching `riposte_skill` line. Turbo leaves art files out on purpose so skin packs can supply them.
 
 **Open issues:** skeletons and handles replaced by the hooks are never freed; whether closing the launcher always closes the game is untested.
+
+### Monster art files and Linux mod titles (2026-12-26)
+
+**Art files.** The game reads `monsters/<class>/<variant>/<variant>.art.darkest` only, so a skin's `<class>.art.darkest` is parsed by the launcher (`read_skin_art`) and sent to the hook.
+- Skill art is stored once per class, in each skill: eight 0x40-byte names from `+0x9c` (`.anim`, `.fx`, `.targfx`, `.targheadfx`, `.targchestfx`, then the three `.misstarg*`), and `.area_pos_offset` and `.target_area_pos_offset` at `+0x370`. The defend offset is at `ActorClass+0x258`. These are the same on both builds.
+- `Battle::Actor_DoSkill` reads the offsets itself, and the names are read later from the same skill. The hook therefore writes the acting monster's values, or the originals, as each skill starts. It does not undo them afterwards. The defend offset is only needed during the call and is restored on return.
+- A save reload loads the skills anew. The hook notices that the bytes are not what it last wrote and takes them as the new originals.
+- Animations and effects only a skin has are appended to the class lists after `ActorClass::CollectRaidAssets`, before the game loads them. Shared effects from the game's `fx/` are added with `ActorClass::AddCommonFx`.
+
+**Linux mod titles.** `UGCProjectMetadata::ReadXMLFile` on Linux finds `<Title>` but never stores it (`ReadJSONFile` does). `InitializeLocalUserGeneratedContent` uses the title as the mod's id, so all local mods get an empty id and every lookup returns the first. `linux_mod_titles.js` copies the title from the XML buffer, which the game's parser has already decoded in place, to `UGCProjectMetadata+0x800`. Workshop mods get their id and title from Steam. A mod enabled under the empty id has to be enabled again.
+
+**Test results on Linux**
+
+| What | Result |
+|---|---|
+| Hero palettes, Zealous Accusation, blacksmith, stage coach and provision art | User confirmed; palettes and building art also in the log |
+| Monster skins, with and without their own skeletons | User saw one; 14+ spawns in the log, no hook errors |
+| Art file: replaced animation and effect | Temporary test file on arbalist skin D: user saw `crossbow_shot` play `attack_bayonet` |
+| Art file: `.area_pos_offset` | Temporary test file on arbalist skin E: applied by log, and the user saw a difference from skin I after a save reload |
+| Art file: animations only the skin has, defend offset | Simulated with the siren's files; not seen in game |
+| Local mod titles | User confirmed; the game's own reader gave 33 of 33 right titles with the hook, 0 without |
+
+Art files have not been run on Windows/Proton, only simulated against `Darkest.exe`.
 
 ## Next steps
 

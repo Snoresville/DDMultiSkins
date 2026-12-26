@@ -15,6 +15,7 @@ Close any running instance first: the game is single-instance and shares saves.
 """
 import argparse
 import glob
+import re
 import os
 import signal
 import subprocess
@@ -28,6 +29,7 @@ HOOKS = [
     os.path.join(REPO, "frida", "hero_inplace_skins.js"),
     os.path.join(REPO, "frida", "monster_multiskin.js"),
     os.path.join(REPO, "frida", "town_npc_randomizer.js"),
+    os.path.join(REPO, "frida", "linux_mod_titles.js"),
 ]
 LOG_PATH = os.path.join(REPO, "logs", "launcher.log")
 SETTINGS_PATH = os.path.join(REPO, "settings.json")
@@ -227,13 +229,50 @@ def print_seen_skin_warnings(skins):
     _print_block(lines)
 
 
+SKILL_ART_NAMES = ("anim", "fx", "targfx", "targheadfx", "targchestfx",
+                   "misstargfx", "misstargheadfx", "misstargchestfx")
+
+
+def _art_pair(line, key):
+    m = re.search(r"\." + key + r"\s+(-?[\d.]+)\s+(-?[\d.]+)", line)
+    return [float(m[1]), float(m[2])] if m else [0.0, 0.0]
+
+
+def read_skin_art(set_dir, name):
+    """Read a skin's own <class>.art.darkest.
+
+    A listed skill is taken as a whole, like the game does: a field its line leaves
+    out is empty. Skills and lines that are not listed keep the class's values.
+    """
+    art = {"skills": {}, "defend": None}
+    for sub in ("anim", "fx"):
+        folder = os.path.join(set_dir, sub)
+        art[sub] = sorted(f for f in os.listdir(folder) if f.endswith(".skel")
+                          and os.path.isfile(os.path.join(folder, f[:-5] + ".atlas"))) \
+            if os.path.isdir(folder) else []
+    with open(os.path.join(set_dir, name), encoding="utf-8-sig", errors="replace") as f:
+        for line in f:
+            line = line.split("//")[0].strip()
+            if line.startswith("defending_area_pos_offset:"):
+                art["defend"] = _art_pair(line, "offset")
+            elif line.startswith("skill:"):
+                values = {k: quoted or bare for k, quoted, bare in
+                          re.findall(r'\.(\w+)\s+(?:"([^"]*)"|([^\s."]\S*))', line)}
+                if values.get("id"):
+                    art["skills"][values["id"]] = {
+                        "names": [values.get(k, "")[:63] for k in SKILL_ART_NAMES],
+                        "offsets": _art_pair(line, "area_pos_offset") + _art_pair(line, "target_area_pos_offset")}
+    return art
+
+
 def discover_monster_skins(game_dir):
     """Find monster visual-set folders in local mods and Workshop content.
 
-    Returns {class_name: [[skin root, sample file], ...]}, both relative to the
+    Returns {class_name: [[skin root, sample file, art], ...]}, paths relative to the
     mod, because the game mounts every enabled mod over its data folder. The hook
     uses the sample file to skip skins whose mod is not enabled in the save.
-    Gameplay variants (*.info.darkest / *.art.darkest) are excluded.
+    Gameplay variants (*.info.darkest / *.art.darkest) are excluded, but a skin may
+    hold <class>.art.darkest: its own animations, effects and offsets per skill.
     """
     roots = mod_roots(game_dir)
     found = {}
@@ -250,7 +289,8 @@ def discover_monster_skins(game_dir):
                 if not os.path.isdir(set_dir) or sub in ("anim", "fx", "ui"):
                     continue
                 files = [f for f in os.listdir(set_dir) if os.path.isfile(os.path.join(set_dir, f))]
-                if any(f.endswith(".info.darkest") or f.endswith(".art.darkest") for f in files):
+                own_art = cls + ".art.darkest" if sub != cls else None
+                if any(f.endswith((".info.darkest", ".art.darkest")) and f != own_art for f in files):
                     continue
                 # Without anim/ textures it is not a skin, for example a mod that
                 # only overrides a gameplay variant's tint.png.
@@ -260,7 +300,8 @@ def discover_monster_skins(game_dir):
                 if not pngs:
                     continue
                 sample = os.path.relpath(os.path.join(anim_dir, pngs[0]), real_root)
-                skin = ["monsters/" + cls + "/" + sub + "/", sample.replace(os.sep, "/")]
+                skin = ["monsters/" + cls + "/" + sub + "/", sample.replace(os.sep, "/"),
+                        read_skin_art(set_dir, own_art) if own_art in files else None]
                 if skin[0] not in [s[0] for s in found.get(cls, [])]:
                     found.setdefault(cls, []).append(skin)
     return found

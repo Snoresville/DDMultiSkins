@@ -36,6 +36,11 @@ recv("skins", function (m) {
 function skinPaths(name) {
   return (discovered[name] || []).filter((s) => fileExists(s[1])).map((s) => s[0]);
 }
+// Art read from a skin's own <class>.art.darkest, or null.
+function skinArt(name, root) {
+  const s = (discovered[name] || []).find((s) => normRoot(s[0]) === normRoot(root));
+  return (s && s[2]) || null;
+}
 const appended = {};
 const clsByClass = {};    // class name -> ActorClass* (for fx swaps)
 const fxSkelHandles = {}; // class-root fx .skel path -> current 16-byte handle hex
@@ -152,6 +157,8 @@ Interceptor.attach(T.fn("MonsterSetMonsterClass"), { // Monster::SetMonsterClass
       applyMonsterFx(name, skinRoot);
       const sprite = actor.add(T.off("Actor.sprite")).readPointer();
       if (!sprite.isNull()) applySkeletons(cls, sprite, skinRoot);
+      dressed[actor.toString()] = { actor, cls, name, art: skinArt(name, skinRoot) };
+      loadCommonFx(cls, name);
       const spriteFx = actor.add(T.off("Actor.spriteFx")).readPointer();
       if (!spriteFx.isNull()) dbg({ step: "monsterFx", class: name, changed: spine.dressFx(spriteFx, cls, classFx) });
     } catch (e) { dbg({ monsterError: String(e) }); }
@@ -219,4 +226,119 @@ Interceptor.attach(T.fn("SpineDataCreate"), { // SpineDataFactory::CreateSpineDa
     } catch (e) {}
   }
 });
+// ---- A skin's own art file: animations, effects and offsets per skill.
+// The game keeps these once per class and reads them when a skill starts, so they
+// are written into the skill just before the monster uses it.
+const dressed = {};    // Actor ptr -> { actor, cls, name, art }
+const skillArt = {};   // skill ptr -> { orig, now } of the bytes below
+const NAMES = 8, NAME_SIZE = 0x40; // .anim, .fx, .targfx ... .misstargchestfx
+function hexOf(bytes) { return Array.from(bytes, (b) => ("0" + b.toString(16)).slice(-2)).join(""); }
+function readArt(skill) {
+  const out = new Uint8Array(NAMES * NAME_SIZE + 16);
+  out.set(new Uint8Array(skill.add(T.off("CombatSkill.anim")).readByteArray(NAMES * NAME_SIZE)));
+  out.set(new Uint8Array(skill.add(T.off("CombatSkill.areaOffsets")).readByteArray(16)), NAMES * NAME_SIZE);
+  return out;
+}
+function writeArt(skill, bytes) {
+  skill.add(T.off("CombatSkill.anim")).writeByteArray(bytes.slice(0, NAMES * NAME_SIZE));
+  skill.add(T.off("CombatSkill.areaOffsets")).writeByteArray(bytes.slice(NAMES * NAME_SIZE));
+}
+function artBytes(a) {
+  const out = new Uint8Array(NAMES * NAME_SIZE + 16);
+  a.names.forEach((s, i) => { for (let k = 0; k < s.length; k++) out[i * NAME_SIZE + k] = s.charCodeAt(k) & 0xff; });
+  out.set(new Uint8Array(new Float32Array(a.offsets).buffer), NAMES * NAME_SIZE);
+  return out;
+}
+function liveMonster(actor) {
+  const d = dressed[actor.toString()];
+  // Actor addresses are reused, by heroes too.
+  return d && actor.add(T.off("Monster.class")).readPointer().equals(d.cls) ? d : null;
+}
+function applySkillArt(actor, skill) {
+  const d = liveMonster(actor);
+  if (!d) return;
+  const key = skill.toString(), cur = readArt(skill), id = text(skill.add(T.off("CombatSkill.id")), 64);
+  let s = skillArt[key];
+  if (!s || s.now !== hexOf(cur)) s = skillArt[key] = { orig: cur, now: hexOf(cur) }; // new, or reloaded by the game
+  const own = d.art && d.art.skills[id];
+  const want = own ? artBytes(own) : s.orig;
+  if (hexOf(want) !== s.now) { writeArt(skill, want); s.now = hexOf(want); }
+  if (own) dbg({ step: "skill-art", class: d.name, skill: id, anim: own.names[0], fx: own.names[1], offsets: own.offsets });
+}
+// The game asks each target's class for its offset, so of several targets of one
+// class only the first one's value can be used.
+function applyDefendOffsets(targets) {
+  const undo = [], seen = {};
+  for (let p = targets.readPointer(), end = targets.add(8).readPointer(); p.compare(end) < 0; p = p.add(8)) {
+    const d = liveMonster(p.readPointer());
+    if (!d || seen[d.cls]) continue;
+    seen[d.cls] = true;
+    if (!d.art || !d.art.defend) continue;
+    const at = d.cls.add(T.off("ActorClass.defendOffset"));
+    undo.push([at, at.readByteArray(8)]);
+    at.writeFloat(d.art.defend[0]); at.add(4).writeFloat(d.art.defend[1]);
+  }
+  return undo;
+}
+Interceptor.attach(T.fn("BattleDoSkill"), { // Battle::Actor_DoSkill(Actor*, ActorCombatSkill const*, vector<Actor*> const&, bool)
+  onEnter(args) {
+    try {
+      applySkillArt(T.arg(this, args, 1), T.arg(this, args, 2));
+      this.undo = applyDefendOffsets(T.arg(this, args, 3));
+    } catch (e) { dbg({ skillArtErr: String(e) }); }
+  },
+  onLeave() { for (const [at, bytes] of this.undo || []) at.writeByteArray(bytes); }
+});
+
+// Skeletons only a skin has (new animation names) join the class's own lists before
+// the game loads them; every sprite of the class then gets a slot for them.
+function appendPaths(cls, list, paths) {
+  const v = cls.add(T.off(list)), begin = v.readPointer();
+  const n = v.add(8).readPointer().sub(begin).toInt32() / 512;
+  const have = {}, base = (p) => p.substring(p.lastIndexOf("/") + 1);
+  for (let i = 0; i < n; i++) have[base(text(begin.add(i * 512), 512) || "")] = true;
+  const add = paths.filter((p) => !have[base(p)] && (have[base(p)] = true));
+  if (!add.length) return 0;
+  const buf = allocate((n + add.length) * 512);
+  if (n > 0) Memory.copy(buf, begin, n * 512);
+  add.forEach((p, i) => {
+    const e = buf.add((n + i) * 512);
+    e.writeByteArray(new Uint8Array(512));
+    e.writeUtf8String(p);
+  });
+  const end = buf.add((n + add.length) * 512);
+  v.writePointer(buf); v.add(8).writePointer(end); v.add(16).writePointer(end);
+  return add.length;
+}
+const commonFxDone = {};
+function artSkins(name) { return (discovered[name] || []).filter((s) => s[2] && fileExists(s[1])); }
+Interceptor.attach(T.fn("CollectRaidAssets"), { // ActorClass::CollectRaidAssets(bool)
+  onEnter(args) { this.cls = T.arg(this, args, 0); },
+  onLeave() {
+    try {
+      const name = text(this.cls.add(0x48), 64);
+      const first = text(this.cls.add(T.off("ActorClass.skeletons")).readPointer(), 512);
+      const at = first && splitClassPath("monsters", first);
+      if (!at || at.cls !== name) return; // heroes, or a class without skeletons
+      delete commonFxDone[this.cls];
+      const skins = artSkins(name);
+      if (!skins.length) return;
+      const files = (sub) => [].concat(...skins.map((s) => s[2][sub].map((f) => normRoot(s[0]) + "/" + sub + "/" + f)));
+      dbg({ step: "skin-art-assets", class: name, anim: appendPaths(this.cls, "ActorClass.skeletons", files("anim")),
+            fx: appendPaths(this.cls, "ActorClass.fx", files("fx")) });
+    } catch (e) { dbg({ skinArtAssetsErr: String(e) }); }
+  }
+});
+// Shared effects (blood_splatter ...) are loaded per class from its own skills only.
+// AddCommonFx itself skips names the class has in its fx/ folder.
+const AddCommonFx = native("AddCommonFx", "void", ["pointer", "pointer"]);
+function loadCommonFx(cls, name) {
+  if (commonFxDone[cls]) return;
+  commonFxDone[cls] = true;
+  const names = {};
+  for (const s of artSkins(name))
+    for (const id in s[2].skills) s[2].skills[id].names.slice(2).forEach((n) => { if (n) names[n] = true; });
+  for (const n in names)
+    if (fileExists("fx/" + n + "/" + n + ".sprite.skel")) AddCommonFx(cls, Memory.allocUtf8String(n));
+}
 send({ status: "monster_multiskin armed (in-place SpineData override + skin fx)", target: T.target });

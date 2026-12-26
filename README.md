@@ -2,7 +2,7 @@
 
 Multi-skin support for Darkest Dungeon (2016, Red Hook Studios) with **per-skin Spine skeletons** - skins can ship their own `.skel`/`.atlas` instead of being limited to texture swaps.
 
-Status: **prototype works for hero and monster skins** through Frida hooks. It was built on the native Linux version and is now developed and tested on the Windows version under Proton; see [Target](#target) for what has been tested where. Hero skins use their own skeleton per animation slot when they ship one, base skeleton otherwise, surviving save reloads and palette changes, in the world and in the character-panel preview. Monster instances select among multiple skins with per-skin skeletons rebuilt in place at spawn.
+Status: **prototype works for hero and monster skins** through Frida hooks. It runs on both the native Linux version and the Windows version under Proton; see [Target](#target) for what has been tested where. Hero skins use their own skeleton per animation slot when they ship one, base skeleton otherwise, surviving save reloads and palette changes, in the world and in the character-panel preview. Monster instances select among multiple skins with per-skin skeletons rebuilt in place at spawn.
 
 ## The problem
 
@@ -14,7 +14,7 @@ In shipped DD1:
 
 ## Features
 - Heroes can provide their own `animations`, `fx`, `guild_header.png`, `skill icons`, and `equipment icons`, in addition to their skins and portrait.
-- Monsters can now procure a random skin, which may come with their own `animations` and `fx`.
+- Monsters can now procure a random skin, which may come with their own `animations`, `fx` and [art file](#monster-art-files).
 - Town NPCs and the provision NPC can use variant character art, re-rolled on building entry by default (`settings.json` also offers once per visit or on every activation).
 
 ### Legacy Skin Support
@@ -22,20 +22,33 @@ Certain files in said features are able to fall back to the original path as nee
 A picture without its own `.skel` and `.atlas` is drawn with the class's, so it must keep the original layout. If it was drawn for another layout, it looks squashed or sideways: ship the matching `.skel` and `.atlas` next to it. The launcher warns about these (see [Skin warnings](#skin-warnings)).
 Older skin packs are still supported, but do not try to mix them with packs that rely on this launcher.
 
+### Monster art files
+A monster skin can hold its own `<class>.art.darkest`, for example `monsters/siren/siren_A/siren.art.darkest`, to choose animations, effects and offsets for each skill:
+
+- A `skill:` line replaces the original line as a whole. A field it leaves out is empty, and an offset it leaves out is `0 0`.
+- Skills and lines the file does not list stay original. To remove the original `defending_area_pos_offset`, write `defending_area_pos_offset: .offset 0 0`.
+- Skills can use animations and effects that only this skin has. These need both a `.skel` and an `.atlas`.
+- Only `skill:` and `defending_area_pos_offset:` lines are read. Others, such as `commonfx:`, are ignored.
+- A folder with an `.info.darkest`, or an art file named after the folder (`siren_A.art.darkest`), is one of the game's own monster variants, not a skin.
+
+Heroes do not have this feature.
+
 ## How the prototype works
 
-Three Frida hooks against the game process:
+Four Frida hooks against the game process:
 
 1. `frida/hero_inplace_skins.js` - at `Actor::SetColourVariation` (which covers asset load, save restore and every palette click), rebuild each existing `SpineSprite` state slot in place: if the selected skin ships `<skin>/anim/<same basename>.skel`, swap in that SpineData with a fresh skeleton/animation state; otherwise restore the base SpineData. No states are added, removed or reordered, so the game's own active-state bookkeeping stays valid. The character-panel preview sprite is handled the same way at `SpineSprite::OverrideAtlasTextures` (on Linux the base root-bone scale is also copied over once). Each hero's own effects sprite is given its skin's `fx/` just before an animation plays. Skill icons, equipment icons and the guild header are swapped for the whole class.
-2. `frida/monster_multiskin.js` - at `Monster::SetMonsterClass`, append mod skin roots to the monster class's (normally empty) skin list, pick a random skin for the instance, rebuild that skin's SpineData states in place at spawn, and give that monster's own effects sprite the skin's `fx/`.
+2. `frida/monster_multiskin.js` - at `Monster::SetMonsterClass`, append mod skin roots to the monster class's (normally empty) skin list, pick a random skin for the instance, rebuild that skin's SpineData states in place at spawn, and give that monster's own effects sprite the skin's `fx/`. At `Battle::Actor_DoSkill`, write the acting monster's own art file values into the skill, or put the originals back.
 3. `frida/town_npc_randomizer.js` - swaps building and provision NPC character textures to a randomly chosen variant folder on entry.
+4. `frida/linux_mod_titles.js` - Linux only: gives mods in the game's `mods/` folder their titles back. The Linux game never stores the title from `project.xml`, so without this they are nameless in the mod list and cannot be told apart. Workshop mods are not affected.
 
 Addresses, struct offsets and calling conventions for each build live in `frida/targets.json`, with shared helpers in `frida/targets.js`.
 
 ### Known limits
 
 - Effects shown **on the target** of an attack, skill icons and the guild header are shared by the whole class: the last skin applied wins. Effects on the attacker are individual.
-- Monster skins are chosen at random at spawn and re-rolled when a save is reloaded. A class with mod skins never shows its original look.
+- Monster skins are chosen at random at spawn and re-rolled when a save is reloaded. They replace the original look, which is only used for files a skin does not have.
+- When one attack hits several monsters of the same class, they share the first one's `defending_area_pos_offset`. A target redirected by a guard may use the original one.
 
 Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate_swap.js`) are kept for reference but are no longer loaded by the launcher.
 
@@ -44,7 +57,7 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
 - `launch_dd.py` - starts the game with the hooks loaded.
 - `settings.json` - options, see [Settings](#settings).
 - `mod/` - the prototype mod (`ZZPrototype`), to be symlinked into the game's `mods/` folder. Contains extra crusader skins, monster skins and town NPC art.
-- `frida/hero_inplace_skins.js`, `frida/monster_multiskin.js`, `frida/town_npc_randomizer.js` - the active hooks.
+- `frida/hero_inplace_skins.js`, `frida/monster_multiskin.js`, `frida/town_npc_randomizer.js`, `frida/linux_mod_titles.js` - the active hooks.
 - `frida/targets.json`, `frida/targets.js` - per-build addresses and offsets, and the helpers that use them.
 - `frida/stage1_append_skel.js`, `frida/prefer_skin_group.js`, `frida/compensate_swap.js` - earlier approaches, kept for reference (not loaded).
 - `frida/research/` - probes used to map the engine, plus `anim_trace.js`, which records every animation the game plays.
@@ -67,12 +80,15 @@ What has been tested in game:
 
 | Feature | Windows/Proton | Linux native |
 |---|---|---|
-| Hero skeletons, character panel | Yes | Yes, before the hooks were shared |
-| Hero effects and skill icons | Yes | Before the hooks were shared; effects by log only |
-| Monster skins | Load and spawn without errors; looks in combat not yet confirmed | Yes, before the hooks were shared |
-| Town and provision NPCs | Yes | Yes, before the hooks were shared |
+| Hero skeletons, character panel | Yes | Yes |
+| Hero effects and skill icons | Yes | Yes |
+| Monster skins | Yes | Yes |
+| Monster art files: replaced animations, effects and offsets | Simulated only | Yes |
+| Monster art files: animations only the skin has, `defending_area_pos_offset` | Simulated only | Not yet |
+| Town and provision NPCs | Yes | Yes |
+| Local mod titles | Not needed | Yes |
 
-**The current hooks have not been run on the Linux build.** Running on Windows itself is not supported: the launcher relies on Linux and Proton.
+Running on Windows itself is not supported: the launcher relies on Linux and Proton.
 
 - Analysis: REA 7.1.0 with Hopper Disassembler; runtime hooks via Frida
 
