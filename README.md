@@ -67,6 +67,7 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
 ## Layout
 
 - `launch_dd.py` - starts the game with the hooks loaded.
+- `check_mod.py` - checks a mod folder, see [Checking a mod](#checking-a-mod).
 - `settings.json` - options, see [Settings](#settings).
 - `mod/` - the prototype mod (`ZZPrototype`), to be symlinked into the game's `mods/` folder. Contains extra crusader skins, monster skins and town NPC art.
 - `frida/hero_inplace_skins.js`, `frida/monster_multiskin.js`, `frida/town_npc_randomizer.js`, `frida/linux_mod_titles.js` - the active hooks.
@@ -117,6 +118,21 @@ For `Darkest.exe`, `launch_dd.py` preloads Frida's Linux Gadget into the Wine pr
 
 The game loads enabled Workshop and local mods itself, and the hooks look skins up through the game, so skins from either should work. A Workshop skin with its own skeleton has not been tested yet. If a mod has a `modfiles.txt`, the game only sees the files listed in it, so new `.skel`, `.atlas` and `.png` files must be added there too.
 
+## Checking a mod
+
+```bash
+python3 check_mod.py                   # every mod in the game's mods/ folder
+python3 check_mod.py mod SnoresLewds   # a folder, or a name inside mods/
+python3 check_mod.py --llm mod         # one line per problem, for scripts and LLMs
+```
+
+Lists the skins and town characters in a mod, whether a skin replaces one of the game's or is added, and what it brings along. Then it lists the problems:
+
+- **Errors** do not work: a `.skel` without its `.atlas`, an `.atlas` whose picture is missing, a hero skin folder the game cannot find (its name must end with `<class>_` and one capital letter), a skill, animation or effect in an art file that does not exist, half a pair of town pictures, files not listed in `modfiles.txt`.
+- **Warnings** need a look: stretched pictures (as in [Skin warnings](#skin-warnings)), missing pictures, files nothing uses, files in places the launcher does not read.
+
+It compares with the game and the other installed mods, only reads files, and does not need the game to be closed. The exit code is 1 when there are errors. With `--llm` the first line is `OK`, `WARN` or `FAIL` with totals, followed by `level<TAB>path<TAB>problem` lines. It cannot tell whether something looks good.
+
 ## Skin warnings
 
 The launcher compares each skin picture with the atlas it will be drawn with, in every installed mod (enabled or not). It prints a short summary before the game starts, and details after it closes for the skins used in that session. Both are also in `logs/launcher.log`. Differences in shape under 5% are not reported. `--no-hooks` skips the check.
@@ -136,6 +152,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | `test_hero_art.py` | Hero art files: skills, ripostes, new animations and effects, two heroes taking turns |
 | `test_monster_skins.py` | Random skins, their skeletons and effects; disabled mods are skipped |
 | `test_monster_art.py` | Reading art files; each skin's own animations, effects and offsets per skill, and ripostes |
+| `test_check_mod.py` | `check_mod.py`: one mistake of each kind is reported, a good mod is not |
 | `test_skin_warnings.py` | Warnings about pictures that do not fit their `.atlas` |
 | `test_linux_mod_titles.py` | Local mod titles, with the Linux game's own `project.xml` reader |
 

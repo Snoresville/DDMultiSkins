@@ -1,0 +1,197 @@
+"""check_mod.py: a good mod gives no problems, and each kind of mistake is reported."""
+import contextlib
+import io
+import os
+import sys
+import tempfile
+
+from common import REPO, check, finish, launcher
+
+sys.path.insert(0, REPO)
+import check_mod
+
+
+def write(path, data=b""):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data if isinstance(data, bytes) else data.encode())
+
+
+def png(path, size=(200, 100)):
+    write(path, b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + size[0].to_bytes(4, "big") + size[1].to_bytes(4, "big"))
+
+
+def sprite(folder, cls, name, parts=("skel", "atlas", "png")):
+    base = f"{folder}/{cls}.sprite.{name}"
+    if "skel" in parts:
+        write(base + ".skel", b"\x05body\x08" + name.encode())
+    if "atlas" in parts:
+        write(base + ".atlas", f"\n{cls}.sprite.{name}.png\nsize: 200,100\nformat: RGBA8888\nbody\n  rotate: false\n")
+    if "png" in parts:
+        png(base + ".png")
+
+
+def skin(root, folder, cls):
+    for name in ("idle", "attack"):
+        png(f"{root}/{folder}/anim/{cls}.sprite.{name}.png")
+    return f"{root}/{folder}"
+
+
+def problems(mod):
+    return check_mod.Checker(mod, game_dir).run().problems
+
+
+def run(*args):
+    out = io.StringIO()
+    sys.argv = ["check_mod.py", *args]
+    with contextlib.redirect_stdout(out):
+        code = check_mod.main()
+    return code, out.getvalue()
+
+
+with tempfile.TemporaryDirectory() as steam:
+    game_dir = steam + "/steamapps/common/DarkestDungeon"
+    for kind, cls in (("heroes", "knight"), ("monsters", "ghoul")):
+        for name in ("idle", "attack"):
+            sprite(f"{game_dir}/{kind}/{cls}/anim", cls, name)
+        sprite(f"{game_dir}/{kind}/{cls}/fx", cls, "smite")
+    sprite(game_dir + "/fx/blood", "blood", "x")
+    write(game_dir + "/fx/blood/blood.sprite.skel")
+    skin(game_dir, "heroes/knight/knight_A", "knight")
+    write(game_dir + "/heroes/knight/knight.info.darkest", 'combat_skill: .id "smite" .level 0\n')
+    write(game_dir + "/monsters/ghoul/ghoul_A/ghoul_A.info.darkest", 'skill: .id "bite" .type "melee"\n')
+    write(game_dir + "/mods/Other/heroes/knight/knight.info.darkest", 'riposte_skill: .id "smite" .level 0\n')
+
+    launcher.load_settings = lambda: {}
+    launcher.resolve_game_path = lambda settings: game_dir + "/_linux/darkest.bin.x86_64"
+    write(game_dir + "/_linux/darkest.bin.x86_64")
+
+    # ---- a good mod
+    good = game_dir + "/mods/Good"
+    skin(good, "heroes/knight/knight_A", "knight")
+    new = skin(good, "heroes/knight/my_knight_B", "knight")
+    sprite(new + "/anim", "knight", "idle")
+    sprite(new + "/anim", "knight", "attack_axe")
+    sprite(new + "/fx", "knight", "axe")
+    write(new + "/knight.art.darkest", 'combat_skill: .id "smite" .anim "attack_axe" .fx "axe" .targchestfx "blood"\n'
+                                       'riposte_skill: .id "smite" .anim "attack" .fx "smite"\n')
+    write(skin(good, "monsters/ghoul/pale", "ghoul") + "/ghoul.art.darkest", 'skill: .id "bite" .anim "attack"\n')
+    write(good + "/monsters/ghoul/ghoul_D/ghoul_D.info.darkest")  # a variant with its own skills, not a skin
+    result = check_mod.Checker(good, game_dir).run()
+    check("a good mod has no problems", result.problems, [])
+    check("skins are listed as added or replacing the game's", [(s[2], s[3]) for s in result.skins],
+          [("knight_A", "replaces the game's"), ("my_knight_B", "added"), ("pale", "added")])
+    check("what a skin brings is listed", result.skins[1][4], "3 pictures, 2 own skeletons, 1 effect, art file (1 skill, 1 riposte)")
+    check("a riposte that comes from another mod is only a note", [n.split(": ")[1] for n in result.notes],
+          ["riposte_skill smite only exists with another installed mod enabled"])
+    check("short output for a good mod", run("--llm", "Good"), (0, "OK mods=1 skins=3 errors=0 warnings=0\n"))
+
+    # ---- one mistake per skin
+    K, G = "heroes/knight/", "monsters/ghoul/"
+    number = iter(range(100))
+
+    def mistake(level, path, message, make):
+        bad = f"{steam}/bad{next(number)}"
+        make(bad)
+        check(f"{level}: {message}", problems(bad), [(level, path, message)])
+
+    def with_skin(folder, cls, change):
+        return lambda bad: change(skin(bad, folder, cls))
+
+    def art(line):
+        return with_skin(K + "knight_B", "knight", lambda s: write(s + "/knight.art.darkest", line + "\n"))
+
+    B = K + "knight_B"
+    ART = B + "/knight.art.darkest"
+    mistake("ERROR", B + "/anim", ".skel without its .atlas, cannot be loaded: idle",
+            with_skin(B, "knight", lambda s: sprite(s + "/anim", "knight", "idle", ("skel", "png"))))
+    mistake("WARNING", B + "/anim", ".atlas without its .skel, not used: idle",
+            with_skin(B, "knight", lambda s: sprite(s + "/anim", "knight", "idle", ("atlas", "png"))))
+    mistake("ERROR", B + "/fx/knight.sprite.smite.atlas", "its picture is missing: knight.sprite.smite.png",
+            with_skin(B, "knight", lambda s: sprite(s + "/fx", "knight", "smite", ("skel", "atlas"))))
+    mistake("WARNING", B + "/fx", "only a picture, which may not show up: add its .skel and .atlas: smite",
+            with_skin(B, "knight", lambda s: sprite(s + "/fx", "knight", "smite", ("png",))))
+    mistake("WARNING", G + "pale/fx", "not used, an effect needs its .skel and .atlas as well: smite",
+            with_skin(G + "pale", "ghoul", lambda s: sprite(s + "/fx", "ghoul", "smite", ("png",))))
+    mistake("WARNING", B + "/anim", "will look stretched, needs its own .atlas and .skel: idle",
+            with_skin(B, "knight", lambda s: png(s + "/anim/knight.sprite.idle.png", (100, 200))))
+
+    def reshaped(s):
+        sprite(s + "/anim", "knight", "idle")
+        png(s + "/anim/knight.sprite.idle.png", (100, 200))
+    mistake("WARNING", B + "/anim", "will look stretched, .png and .atlas do not match (export them together): idle",
+            with_skin(B, "knight", reshaped))
+
+    def foreign(s):
+        sprite(s + "/anim", "knight", "idle")
+        write(s + "/anim/knight.sprite.idle.skel", b"other")
+    mistake("WARNING", B + "/anim/knight.sprite.idle.atlas", "shares no part names with its .skel, they may not belong together",
+            with_skin(B, "knight", foreign))
+    mistake("ERROR", B + "/anim/knight.sprite.idle.png", "not a PNG picture",
+            with_skin(B, "knight", lambda s: write(s + "/anim/knight.sprite.idle.png", b"JFIF")))
+    mistake("WARNING", B + "/anim", "has no picture for: idle",
+            with_skin(B, "knight", lambda s: os.remove(s + "/anim/knight.sprite.idle.png")))
+    mistake("WARNING", B + "/anim", "not used, the class has no such animation (a new one needs an art file): atack",
+            with_skin(B, "knight", lambda s: png(s + "/anim/knight.sprite.atack.png")))
+    for name in ("knight_b", "knight_BB", "fancy"):
+        mistake("ERROR", K + name, "the game will not find this skin: the folder name must end with knight_ and one capital letter",
+                lambda bad, name=name: skin(bad, K + name, "knight"))
+    mistake("WARNING", "monsters/ghuol/pale", "no monster called ghuol in the game or an installed mod",
+            lambda bad: skin(bad, "monsters/ghuol/pale", "ghuol"))
+    mistake("ERROR", "dlc/1_x/monsters/ghoul/pale", "the launcher does not look for monster skins inside dlc/: move it to monsters/ in the mod",
+            lambda bad: skin(bad, "dlc/1_x/monsters/ghoul/pale", "ghoul"))
+    mistake("ERROR", ART, "knight has no skill called smitte", art('combat_skill: .id "smitte" .anim "attack"'))
+    mistake("ERROR", ART, "knight has no riposte_skill called parry", art('riposte_skill: .id "parry" .anim "attack"'))
+    mistake("ERROR", ART, "skill smite: no animation called atack", art('combat_skill: .id "smite" .anim "atack"'))
+    mistake("ERROR", ART, "skill smite: no effect called smoke", art('combat_skill: .id "smite" .anim "attack" .fx "smoke"'))
+    mistake("ERROR", ART, "skill smite: no effect called blod (.targchestfx)", art('combat_skill: .id "smite" .anim "attack" .targchestfx "blod"'))
+    mistake("WARNING", ART, "skill smite has no .anim, so no animation will play", art('combat_skill: .id "smite" .fx "smite"'))
+    mistake("WARNING", ART, "combat_skill smite is listed twice, the last line is used", art('combat_skill: .id "smite" .anim "attack"\n' * 2))
+    mistake("WARNING", ART, "changes nothing: no combat_skill: or riposte_skill: lines", art("commonfx: .deathfx x"))
+    mistake("WARNING", B + "/crusader.art.darkest", "ignored, it must be called knight.art.darkest",
+            with_skin(B, "knight", lambda s: write(s + "/crusader.art.darkest")))
+    mistake("WARNING", G + "anim", "not used, the file name must start with ghoul.sprite.: bat.sprite.idle.skel",
+            lambda bad: sprite(bad + "/monsters/ghoul/anim", "bat", "idle"))
+    mistake("ERROR", "campaign/town/provision/inn", "not used: needs both provision.character.png and provision.dd.character.png",
+            lambda bad: png(bad + "/campaign/town/provision/inn/provision.character.png"))
+    mistake("ERROR", B + "/anim", "not listed in modfiles.txt, so the game does not see: knight.sprite.idle.png",
+            lambda bad: (skin(bad, B, "knight"), write(bad + "/modfiles.txt", B + "/anim/knight.sprite.attack.png 24\n")))
+    mistake("WARNING", K + "knight_A/anim", "not listed in modfiles.txt, so the game uses its own: knight.sprite.idle.png",
+            lambda bad: (skin(bad, K + "knight_A", "knight"), write(bad + "/modfiles.txt", K + "knight_A/anim/knight.sprite.attack.png 24\n")))
+
+    def no_page(folder):
+        sprite(folder + "/anim", "knight", "idle")
+        write(folder + "/anim/knight.sprite.idle.atlas", "\n")
+    mistake("ERROR", B + "/anim/knight.sprite.idle.atlas", "names no picture", with_skin(B, "knight", no_page))
+    mistake("WARNING", B, "has an art file but no pictures in anim/, so it is not a skin",
+            lambda bad: write(f"{bad}/{ART}", 'combat_skill: .id "smite" .anim "attack"\n'))
+
+    def only_skeletons(bad):
+        for name in ("idle", "attack"):
+            write(f"{bad}/{B}/anim/knight.sprite.{name}.skel")
+            write(f"{bad}/{B}/anim/knight.sprite.{name}.atlas", "\n../knight.png\nsize: 200,100\n")
+        png(f"{bad}/{B}/knight.png")
+    mistake("ERROR", B + "/anim", "has no pictures", only_skeletons)
+    mistake("ERROR", "dlc/1_x/" + ART, "the launcher does not look for art files inside dlc/: move the skin to heroes/ in the mod",
+            lambda bad: write(skin(bad, "dlc/1_x/" + B, "knight") + "/knight.art.darkest", 'combat_skill: .id "smite" .anim "attack"\n'))
+    mistake("ERROR", ART, "a combat_skill: line has no .id", art('combat_skill: .anim "attack"'))
+    mistake("ERROR", K + "anim", ".skel without its .atlas, cannot be loaded: jump",
+            lambda bad: sprite(bad + "/heroes/knight/anim", "knight", "jump", ("skel", "png")))
+
+    def town(bad):
+        for end in ("", ".dd"):
+            png(f"{bad}/campaign/town/provision/inn/provision{end}.character.png")
+    mistake("WARNING", "campaign/town/provision/inn", "the launcher only uses town character variants from its own mod/ folder", town)
+
+    # ---- the command
+    code, text = run("--llm", steam + "/bad0")
+    check("errors give exit code 1 and one line each", [code, text.splitlines()],
+          [1, ["FAIL mods=1 skins=1 errors=1 warnings=0", f"ERROR\tbad0/{B}/anim\t.skel without its .atlas, cannot be loaded: idle"]])
+    check("warnings alone do not", run("--llm", steam + "/bad1")[0], 0)
+    text = run(steam + "/bad0")[1]
+    check("the normal report has the skin and the error", ["knight_B  [added]" in text, "Errors: these do not work" in text, "1 error, 0 warnings" in text], [True] * 3)
+    launcher.resolve_game_path = lambda settings: print("[launcher] ERROR: not found")
+    with contextlib.redirect_stderr(io.StringIO()):
+        code, text = run("--llm", good)
+    check("without the game the first line is still the result", text.split()[0] in ("OK", "WARN", "FAIL"))
+finish()

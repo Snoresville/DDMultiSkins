@@ -147,38 +147,55 @@ def _fits(png, atlas):
     return abs(png[0] * atlas[1] - png[1] * atlas[0]) <= 0.05 * png[1] * atlas[0]
 
 
-def check_skin_maps(game_dir):
-    """Find skin pictures that do not fit the .atlas they will be drawn with.
+def data_roots(folder):
+    """Folders inside the game or a mod that hold heroes/ and monsters/, DLC included."""
+    found = [folder]
+    for pattern in ("dlc/*", "dlc/*/features/*", "dlc/*/features/*/modes/*"):
+        found += sorted(d for d in glob.glob(os.path.join(glob.escape(folder), pattern))
+                        if os.path.isdir(os.path.join(d, "heroes")) or os.path.isdir(os.path.join(d, "monsters")))
+    return found
+
+
+def picture_faults(anim, kind, cls, bases):
+    """Pictures in a skin's anim/ that do not fit the .atlas they will be drawn with.
 
     A picture with its own .skel uses the .atlas next to it. Any other picture is
-    drawn with the class's map, from the game, its DLC or the skin's own mod.
+    drawn with the class's map, from one of the bases. Returns three lists of poses:
+    not fitting the class's map, .skel without .atlas, not fitting their own .atlas.
+    """
+    unmapped, no_atlas, reshaped = [], [], []
+    for png in sorted(glob.glob(os.path.join(glob.escape(anim), "*.png"))):
+        name = os.path.basename(png)[:-4]
+        pose, size = name.split(".sprite.")[-1], _png_size(png)
+        if size is None:
+            continue
+        if os.path.isfile(png[:-4] + ".skel"):
+            own = _atlas_size(png[:-4] + ".atlas")
+            if not os.path.isfile(png[:-4] + ".atlas"):
+                no_atlas.append(pose)
+            elif own and not _fits(size, own):
+                reshaped.append(pose)
+            continue
+        maps = [_atlas_size(os.path.join(b, kind, cls, "anim", name + ".atlas")) for b in bases]
+        maps = [m for m in maps if m]
+        if maps and not any(_fits(size, m) for m in maps):
+            unmapped.append(pose)
+    return unmapped, no_atlas, reshaped
+
+
+def check_skin_maps(game_dir):
+    """Find skin pictures that do not fit the .atlas they will be drawn with, which
+    comes from the skin, the game, its DLC or the skin's own mod.
     Returns [(mod folder, skin path inside it, [problem, ...]), ...].
     """
-    dlc = os.path.join(game_dir, "dlc")
-    base = [game_dir] + ([os.path.join(dlc, d) for d in sorted(os.listdir(dlc))] if os.path.isdir(dlc) else [])
+    base = data_roots(game_dir)
     result = []
     for root in mod_roots(game_dir):
         for kind in ("heroes", "monsters"):
             for anim in sorted(glob.glob(os.path.join(glob.escape(root), kind, "*", "*", "anim"))):
                 skin = os.path.dirname(anim)
                 cls = os.path.basename(os.path.dirname(skin))
-                unmapped, reshaped, no_atlas = [], [], []
-                for png in sorted(glob.glob(os.path.join(glob.escape(anim), "*.png"))):
-                    name = os.path.basename(png)[:-4]
-                    pose, size = name.split(".sprite.")[-1], _png_size(png)
-                    if size is None:
-                        continue
-                    if os.path.isfile(png[:-4] + ".skel"):
-                        own = _atlas_size(png[:-4] + ".atlas")
-                        if not os.path.isfile(png[:-4] + ".atlas"):
-                            no_atlas.append(pose)
-                        elif own and not _fits(size, own):
-                            reshaped.append(pose)
-                        continue
-                    maps = [_atlas_size(os.path.join(b, kind, cls, "anim", name + ".atlas")) for b in base + [root]]
-                    maps = [m for m in maps if m]
-                    if maps and not any(_fits(size, m) for m in maps):
-                        unmapped.append(pose)
+                unmapped, no_atlas, reshaped = picture_faults(anim, kind, cls, base + [root])
                 problems = []
                 if unmapped:
                     problems.append("needs its own .atlas and .skel: " + ", ".join(unmapped))
