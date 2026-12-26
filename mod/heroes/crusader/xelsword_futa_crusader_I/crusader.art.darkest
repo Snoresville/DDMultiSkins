@@ -1,0 +1,2 @@
+combat_skill: .id "smite" .anim "attack_heal" .fx "battle_heal" .targchestfx "blood_splatter"
+riposte_skill: .id "smite" .anim "attack_charge" .fx "holy_lance" .targchestfx "blood_splatter"

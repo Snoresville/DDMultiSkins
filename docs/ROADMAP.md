@@ -8,6 +8,9 @@
 - [x] Let monster skins ship their own art file (animations, effects and offsets per skill).
 - [ ] Confirm animations only a skin has, and `defending_area_pos_offset`, in game: the SnoresLewds siren (Cove boss) uses new animations.
 - [ ] Test monster art files on Windows/Proton.
+- [x] Let hero skins ship their own art file (`frida/skin_art.js`).
+- [ ] Test hero art files on Windows/Proton, and ripostes in the game on both builds.
+- [ ] Let hero skins choose their `act_out_display` and `combat_move_skill` art.
 - [ ] Handle hero skins with animation sets that differ from the base.
 - [x] Port to the Windows/Proton build.
 - [x] Warn about skin pictures that do not fit the atlas they are drawn with.

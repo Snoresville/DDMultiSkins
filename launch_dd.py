@@ -36,6 +36,7 @@ SETTINGS_PATH = os.path.join(REPO, "settings.json")
 SETTINGS_LOCAL_PATH = os.path.join(REPO, "settings.local.json")
 TARGETS_PATH = os.path.join(REPO, "frida", "targets.json")
 TARGETS_JS = os.path.join(REPO, "frida", "targets.js")
+SKIN_ART_JS = os.path.join(REPO, "frida", "skin_art.js")
 TOOLS_DIR = os.path.join(REPO, "tools")
 GADGET_PORT = 27043
 GADGET_PORT_COUNT = 32
@@ -244,7 +245,7 @@ def read_skin_art(set_dir, name):
     A listed skill is taken as a whole, like the game does: a field its line leaves
     out is empty. Skills and lines that are not listed keep the class's values.
     """
-    art = {"skills": {}, "defend": None}
+    art = {"skills": {}, "ripostes": {}, "defend": None}
     for sub in ("anim", "fx"):
         folder = os.path.join(set_dir, sub)
         art[sub] = sorted(f for f in os.listdir(folder) if f.endswith(".skel")
@@ -255,11 +256,12 @@ def read_skin_art(set_dir, name):
             line = line.split("//")[0].strip()
             if line.startswith("defending_area_pos_offset:"):
                 art["defend"] = _art_pair(line, "offset")
-            elif line.startswith("skill:"):
+            elif line.startswith(("skill:", "combat_skill:", "riposte_skill:")):
                 values = {k: quoted or bare for k, quoted, bare in
                           re.findall(r'\.(\w+)\s+(?:"([^"]*)"|([^\s."]\S*))', line)}
                 if values.get("id"):
-                    art["skills"][values["id"]] = {
+                    # A riposte can have the id of a normal skill.
+                    art["ripostes" if line.startswith("riposte") else "skills"][values["id"]] = {
                         "names": [values.get(k, "")[:63] for k in SKILL_ART_NAMES],
                         "offsets": _art_pair(line, "area_pos_offset") + _art_pair(line, "target_area_pos_offset")}
     return art
@@ -304,6 +306,26 @@ def discover_monster_skins(game_dir):
                         read_skin_art(set_dir, own_art) if own_art in files else None]
                 if skin[0] not in [s[0] for s in found.get(cls, [])]:
                     found.setdefault(cls, []).append(skin)
+    return found
+
+
+def discover_hero_art(game_dir):
+    """Find hero skins with their own <class>.art.darkest, in the same form.
+
+    The game finds the skins themselves; it only never reads this file in them.
+    """
+    found = {}
+    for real_root in mod_roots(game_dir):
+        for path in sorted(glob.glob(os.path.join(glob.escape(real_root), "heroes", "*", "*", "*.art.darkest"))):
+            set_dir, name = os.path.split(path)
+            cls = os.path.basename(os.path.dirname(set_dir))
+            pngs = sorted(glob.glob(os.path.join(glob.escape(set_dir), "anim", "*.png")))
+            if name != cls + ".art.darkest" or not pngs:
+                continue
+            root = "heroes/" + cls + "/" + os.path.basename(set_dir) + "/"
+            if root not in [s[0] for s in found.get(cls, [])]:
+                found.setdefault(cls, []).append(
+                    [root, root + "anim/" + os.path.basename(pngs[0]), read_skin_art(set_dir, name)])
     return found
 
 
@@ -627,6 +649,8 @@ def hook_source(path, target, profile):
     prefix = hook_prefix(target, profile)
     prefix += "const DD_LOG_DIR = " + json.dumps(os.path.join(REPO, "logs")) + ";\n"
     source = open(path, "r", encoding="utf-8").read()
+    if "makeSkinArt(" in source:
+        prefix += open(SKIN_ART_JS, "r", encoding="utf-8").read() + "\n"
     if os.path.basename(path) == "town_npc_randomizer.js":
         settings = load_settings()
         cfg = ("var TOWN_NPC_VARIANTS = " + json.dumps(discover_town_npc_variants()[0]) + ";\n"
@@ -745,6 +769,7 @@ def run_proton_with_gadget(game, game_dir, settings, args):
                 script.load()
                 try:
                     script.post({"type": "skins", "payload": discover_monster_skins(game_dir)})
+                    script.post({"type": "hero_skins", "payload": discover_hero_art(game_dir)})
                     script.post({"type": "town_npcs", "payload": {
                         "variants": discover_town_npc_variants()[0],
                         "paths": discover_town_npc_variants()[1],
@@ -790,6 +815,8 @@ def run(args, settings, game, game_dir):
     if not args.no_hooks:
         skins = discover_monster_skins(game_dir)
         print(f"[launcher] discovered monster skins for {len(skins)} classes", flush=True)
+        hero_art = discover_hero_art(game_dir)
+        print(f"[launcher] hero skins with their own art file: {sum(map(len, hero_art.values()))}", flush=True)
         npc_variants, npc_paths = discover_town_npc_variants()
         print(f"[launcher] town NPC variants: {npc_variants}; mode={settings.get('town_npc_reroll_mode')}", flush=True)
         for path in HOOKS + ([args.probe] if args.probe else []):
@@ -799,6 +826,7 @@ def run(args, settings, game, game_dir):
             script.load()
             try:
                 script.post({"type": "skins", "payload": skins})
+                script.post({"type": "hero_skins", "payload": hero_art})
                 script.post({"type": "town_npcs", "payload": {
                     "variants": npc_variants,
                     "paths": npc_paths,

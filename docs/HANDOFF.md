@@ -238,7 +238,7 @@ Differences every ported hook must handle (use the `T` helpers in `frida/targets
 
 **Debugging aids.** `--crash-log` writes Wine exceptions to `logs/wine_crash.log`. `--probe frida/research/anim_trace.js` writes every animation bind to `logs/anim_trace.log`, flushed per line so it survives a crash; `ok=0` means the animation was not found.
 
-**Not our bug:** with the Turbo mod, a crusader's riposte does damage but shows no animation unless another mod's `crusader.art.darkest` has a matching `riposte_skill` line. Turbo leaves art files out on purpose so skin packs can supply them.
+**Not our bug:** when a gameplay mod gives a class a riposte without an art file, the riposte does damage but shows no animation unless some `<class>.art.darkest` has a matching `riposte_skill` line. A skin's own art file can supply it, see [Hero art files and ripostes](#hero-art-files-and-ripostes-2026-12-26).
 
 **Open issues:** skeletons and handles replaced by the hooks are never freed; whether closing the launcher always closes the game is untested.
 
@@ -274,3 +274,14 @@ See `docs/ROADMAP.md`. Also decide whether to delete the superseded `stage1_appe
 - REA analysis is slow on this 41 MB binary: prefer `search_procedures`/`search_strings`/`xrefs` over full decompiles; request `detail: "summary"` first; heavy decompiles can take minutes.
 - The binary is not stripped - `nm -C -n` on the ELF is often faster than decompiling for mapping addresses to symbols.
 - Keep the brief and result note updated on disk; they are the authority after any context compaction.
+
+### Hero art files and ripostes (2026-12-26)
+
+`frida/skin_art.js` holds everything about a skin's own art file, for heroes and monsters. It is injected into both hooks; each only handles its own kind of actor. Hero skins with an art file are found by `discover_hero_art` and sent as `hero_skins`. Tested on Linux on 2026-12-27 with the example in `mod/heroes/crusader/xelsword_futa_crusader_I/`: the user saw the replaced animation, and the log shows Smite and a riposte skill with the same id each getting their own values, without errors. A riposte playing its new animation, animations only a skin has, two heroes of one class taking turns, and Windows/Proton have not been confirmed in the game.
+
+- `HeroCombatSkill` and `MonsterSkill` share the `ActorCombatSkill` layout, so names and offsets sit at the same place.
+- **Ripostes bypass `Battle::Actor_DoSkill`.** `Battle::RiposteAttempt` sets the stance and calls `ApplyResult` itself. `UpdateStanceAnimation` reads the animation from the class's first riposte skill, `ApplyResult` reads the effects from the attack's skill. `Actor::GetRiposteSkill` would be one hook for both, but it is inlined on Windows.
+- A riposte skill can have the id of a normal skill (seen in a gameplay mod), so the two are kept apart by comparing with the class's riposte skill, not by id.
+- Classes are built (`CollectRaidAssets`) when a campaign loads, not on every raid. `LoadRaidAssets`/`UnloadRaidAssets` count users, and the last one out empties the class's effect handles and shared effects (`+0x240`), while skills keep what was written into them. So shared effects are added again whenever that list shrank, including the original names. Before this, monsters lost the shared effects of skins from the second raid after loading a save.
+- `OverrideAtlasTextures` asks for `<skin>/anim/<name>.png` for every slot without checking that it exists. For an animation another skin added, `CreateTexture` is redirected to that skin's picture.
+- Two skins can add an effect with the same name; each uses its own file.

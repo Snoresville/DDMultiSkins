@@ -20,6 +20,9 @@
       "SpineDataCreate": "0xc3fab0",
       "CollectRaidAssets": "0xd82600",
       "BattleDoSkill": "0xeec7c0",
+      "BattleApplyResult": "0xeefde0",
+      "HeroUpdateStance": "0xf01470",
+      "MonsterUpdateStance": "0xf3dea0",
       "AddCommonFx": "0xd84100",
       "NoveltyVisitBuilding": "0xf6e6f0",
       "ProvisionOnEnterStart": "0x1002980",
@@ -44,6 +47,11 @@
       "ActorClass.fx": "0x5e8",
       "ActorClass.fxData": "0xf8",
       "ActorClass.defendOffset": "0x258",
+      "ActorClass.commonFx": "0x240",
+      "ActorClass.vtable.riposteCount": "0x20",
+      "ActorClass.vtable.riposteAt": "0x28",
+      "Attack.actor": "0x20",
+      "Attack.skill": "0x28",
       "CombatSkill.id": "0x8",
       "CombatSkill.anim": "0x9c",
       "CombatSkill.areaOffsets": "0x370",
@@ -56,7 +64,8 @@
     "hero_features": [
       "skeletons",
       "panel",
-      "shared"
+      "shared",
+      "art"
     ]
   },
   "windows": {
@@ -82,6 +91,9 @@
       "MonsterSetMonsterClass": "0x1405fd930",
       "VectorAllocate": "0x140235680",
       "BattleDoSkill": "0x1405b9b50",
+      "BattleApplyResult": "0x1405bc130",
+      "HeroUpdateStance": "0x1405cdb40",
+      "MonsterUpdateStance": "0x1405fbc20",
       "AddCommonFx": "0x14048e400"
     },
     "globals": {
@@ -108,6 +120,11 @@
       "ActorClass.fx": "0x5c8",
       "ActorClass.fxData": "0xf8",
       "ActorClass.defendOffset": "0x258",
+      "ActorClass.commonFx": "0x240",
+      "ActorClass.vtable.riposteCount": "0x18",
+      "ActorClass.vtable.riposteAt": "0x20",
+      "Attack.actor": "0x20",
+      "Attack.skill": "0x28",
       "CombatSkill.id": "0x8",
       "CombatSkill.anim": "0x9c",
       "CombatSkill.areaOffsets": "0x370",
@@ -120,7 +137,8 @@
     "hero_features": [
       "skeletons",
       "panel",
-      "shared"
+      "shared",
+      "art"
     ]
   }
 }

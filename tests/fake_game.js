@@ -15,12 +15,17 @@ const COLOUR = 0xb68;                 // Actor: current colour variation
 const PATH = 512, SLOT = 0x30, ENTRY = 0x120, HANDLE = 16, GENERATION = 5;
 const SKILL = { size: 0x5a0, id: 0x8, names: 0x9c, offsets: 0x370, after: 0x380 };
 
+// The classes' own virtual functions, and the riposte skills they return.
+const VTABLES = { heroes: { at: "0x140e8fd90", ripostes: 0x11a0, size: 0x510 },
+                  monsters: { at: "0x140e91908", ripostes: 0x11a8, size: 0x500 } };
+
 let base, F, G, O;
 const keep = [];               // everything handed to native code must stay alive
 const files = {};              // files that "exist"
 const resources = {};          // path -> { ptr, index }
 const loadedWithTextures = {}; // path -> third argument of its first load
 const classes = {}, baseLists = {}, actors = {};
+let lastTexture = null, stance = null, lastAttack = null;
 let skills = [], lastSkill = null, commonFx = [], iconHandles = [];
 let table, resourceCount = 0, createSkeleton, createState;
 
@@ -33,6 +38,7 @@ function zero(size) {
   keep.push(m);
   return m;
 }
+const kindOf = (paths) => (paths[0] || "").includes("heroes/") ? "heroes" : "monsters";
 function string(s) { const m = Memory.allocUtf8String(s); keep.push(m); return m; }
 function callback(fn, ret, args) { const c = new NativeCallback(fn, ret, args, "win64"); keep.push(c); return c; }
 // Replace a function. The NOPs leave Interceptor room to hook it.
@@ -82,6 +88,17 @@ function writeHandle(out, path) {
   out.add(4).writeS32(GENERATION);
   out.add(8).writePointer(ptr(0));
   return out;
+}
+
+const skillNames = (skill) => [...Array(8).keys()].map((i) => skill.add(SKILL.names + i * 0x40).readUtf8String());
+
+function loadFx(cls) {
+  const fx = getPaths(cls, "ActorClass.fx"), handles = zero(HANDLE * fx.length);
+  fx.forEach((p, i) => call(F.SpineDataCreate, "pointer", ["pointer", "pointer", "int", "pointer"],
+                            handles.add(i * HANDLE), string(p), 1, ptr(0)));
+  const list = classes[cls].add(field("ActorClass.fxData"));
+  list.writePointer(handles);
+  list.add(8).writePointer(handles.add(HANDLE * fx.length));
 }
 
 // ---- sprites
@@ -193,7 +210,7 @@ rpc.exports = {
       if (!(p in loadedWithTextures)) loadedWithTextures[p] = textures & 0xff;
       return writeHandle(out, p);
     }, "pointer", ["pointer", "pointer", "int", "pointer"]);
-    replace("TexLoad", (out, path) => writeHandle(out, path.readUtf8String()), "pointer", ["pointer", "pointer", "int"]);
+    replace("TexLoad", (out, path) => writeHandle(out, lastTexture = path.readUtf8String()), "pointer", ["pointer", "pointer", "int"]);
     replace("SetColour", (actor, i) => { actor.add(COLOUR).writeS32(i); }, "void", ["pointer", "int"]);
     replace("SpineOverrideAtlasTextures", () => {}, "void", ["pointer", "pointer"]);
     replace("SpineSetAnimation", () => 1, "uint8", ["pointer", "pointer", "int", "int"]);
@@ -204,7 +221,23 @@ rpc.exports = {
       setPaths(name, "ActorClass.skeletons", baseLists[name].skeletons);
       setPaths(name, "ActorClass.fx", baseLists[name].fx);
     }, "void", ["pointer", "int"]);
-    replace("AddCommonFx", (cls, name) => { commonFx.push(name.readUtf8String()); }, "void", ["pointer", "pointer"]);
+    replace("AddCommonFx", (cls, name) => {
+      const list = cls.add(field("ActorClass.commonFx"));
+      if (list.readPointer().isNull()) for (const i of [0, 8]) list.add(i).writePointer(zero(HANDLE * 64));
+      if (list.add(8).readPointer().equals(list.readPointer())) commonFx = [];
+      list.add(8).writePointer(list.readPointer().add(HANDLE * commonFx.push(name.readUtf8String())));
+    }, "void", ["pointer", "pointer"]);
+    // Both stances take a riposte's animation from the class's first riposte skill.
+    for (const name of ["HeroUpdateStance", "MonsterUpdateStance"])
+      replace(name, (actor) => {
+        const cls = actor.add(field(name === "HeroUpdateStance" ? "Actor.class" : "Monster.class")).readPointer();
+        const skill = new NativeFunction(cls.readPointer().add(field("ActorClass.vtable.riposteAt")).readPointer(),
+                                         "pointer", ["pointer", "uint"], "win64")(cls, 0);
+        stance = skill.isNull() ? null : skillNames(skill)[0];
+      }, "void", ["pointer"]);
+    replace("BattleApplyResult", (battle, attack) => {
+      lastAttack = skillNames(attack.add(field("Attack.skill")).readPointer());
+    }, "void", ["pointer", "pointer"]);
     // Records what the game would use at the moment the skill runs.
     replace("BattleDoSkill", (battle, actor, skill, targets) => {
       const defend = [];
@@ -214,7 +247,7 @@ rpc.exports = {
       }
       lastSkill = {
         id: skill.add(SKILL.id).readUtf8String(),
-        names: [...Array(8).keys()].map((i) => skill.add(SKILL.names + i * 0x40).readUtf8String()),
+        names: skillNames(skill),
         offsets: [0, 1, 2, 3].map((i) => skill.add(SKILL.offsets + 4 * i).readFloat()),
         after: skill.add(SKILL.after).readFloat(), defend };
     }, "void", ["pointer", "pointer", "pointer", "pointer", "int"]);
@@ -228,6 +261,7 @@ rpc.exports = {
   makeClass(name, skeletons, fx, skins) {
     classes[name] = zero(0x1800);
     classes[name].add(0x48).writeUtf8String(name);
+    classes[name].writePointer(at(VTABLES[kindOf(skeletons)].at));
     baseLists[name] = { skeletons, fx };
     setPaths(name, "ActorClass.skeletons", skeletons);
     setPaths(name, "ActorClass.fx", fx);
@@ -254,12 +288,20 @@ rpc.exports = {
   // The raid load: collect the paths, then load the fx into the class's handles.
   loadRaid(cls) {
     call(F.CollectRaidAssets, "void", ["pointer", "int"], classes[cls], 1);
-    const fx = getPaths(cls, "ActorClass.fx"), handles = zero(HANDLE * fx.length);
-    fx.forEach((p, i) => call(F.SpineDataCreate, "pointer", ["pointer", "pointer", "int", "pointer"],
-                              handles.add(i * HANDLE), string(p), 1, ptr(0)));
-    const list = classes[cls].add(field("ActorClass.fxData"));
-    list.writePointer(handles);
-    list.add(8).writePointer(handles.add(HANDLE * fx.length));
+    loadFx(cls);
+  },
+  // The last user of the class left and a new one came: its raid assets are dropped and
+  // loaded again, but the class and its skills stay as they are.
+  reloadRaid(cls) {
+    const list = classes[cls].add(field("ActorClass.commonFx"));
+    list.add(8).writePointer(list.readPointer());
+    loadFx(cls);
+  },
+  addCommonFx(cls, name) { call(F.AddCommonFx, "void", ["pointer", "pointer"], classes[cls], string(name)); },
+  // Which file the game really opens when it asks for this one.
+  loadPicture(path) {
+    call(F.TexLoad, "pointer", ["pointer", "pointer", "int"], zero(16), string(path), 0);
+    return lastTexture;
   },
 
   // ---- heroes and the character panel
@@ -333,6 +375,28 @@ rpc.exports = {
   makeSkills(list) {
     skills = list.map(() => zero(SKILL.size));
     list.forEach((s, i) => { this.writeSkill(i, s); skills[i].add(SKILL.after).writeFloat(7.5); });
+  },
+  makeRiposte(cls, s) {
+    const v = VTABLES[kindOf(baseLists[cls].skeletons)], list = classes[cls].add(v.ripostes);
+    const skill = zero(v.size);
+    skills.push(skill);
+    this.writeSkill(skills.length - 1, s);
+    list.writePointer(skill);
+    list.add(8).writePointer(skill.add(v.size));
+  },
+  // The animation of the riposting stance.
+  riposteStance(actor, cls) {
+    call(kindOf(baseLists[cls].skeletons) === "heroes" ? F.HeroUpdateStance : F.MonsterUpdateStance,
+         "void", ["pointer"], actors[actor]);
+    return stance;
+  },
+  // The names used when the riposte lands.
+  riposteHit(actor, cls) {
+    const v = VTABLES[kindOf(baseLists[cls].skeletons)], attack = zero(0x58);
+    attack.add(field("Attack.actor")).writePointer(actors[actor]);
+    attack.add(field("Attack.skill")).writePointer(classes[cls].add(v.ripostes).readPointer());
+    call(F.BattleApplyResult, "void", ["pointer", "pointer"], ptr(0), attack);
+    return lastAttack;
   },
   writeSkill(i, s) {
     skills[i].add(SKILL.id).writeUtf8String(s.id);

@@ -25,13 +25,25 @@ Older skin packs are still supported, but do not try to mix them with packs that
 ### Monster art files
 A monster skin can hold its own `<class>.art.darkest`, for example `monsters/siren/siren_A/siren.art.darkest`, to choose animations, effects and offsets for each skill:
 
-- A `skill:` line replaces the original line as a whole. A field it leaves out is empty, and an offset it leaves out is `0 0`.
+- A `skill:` or `riposte_skill:` line replaces the original line as a whole. A field it leaves out is empty, and an offset it leaves out is `0 0`.
 - Skills and lines the file does not list stay original. To remove the original `defending_area_pos_offset`, write `defending_area_pos_offset: .offset 0 0`.
 - Skills can use animations and effects that only this skin has. These need both a `.skel` and an `.atlas`.
-- Only `skill:` and `defending_area_pos_offset:` lines are read. Others, such as `commonfx:`, are ignored.
+- Only `skill:`, `riposte_skill:` and `defending_area_pos_offset:` lines are read. Others, such as `commonfx:`, are ignored.
 - A folder with an `.info.darkest`, or an art file named after the folder (`siren_A.art.darkest`), is one of the game's own monster variants, not a skin.
 
-Heroes do not have this feature.
+### Hero art files
+A hero skin can hold its own `<class>.art.darkest` too, for example `heroes/crusader/crusader_X/crusader.art.darkest`:
+
+```
+combat_skill: .id "smite" .anim "attack_axe" .fx "axe" .targchestfx "blood_splatter" .area_pos_offset -50 0
+riposte_skill: .id "smite" .anim "attack_axe" .fx "axe"
+```
+
+- Only `combat_skill:` and `riposte_skill:` lines are read, and of those the animation, effects and offsets. A listed skill is taken as a whole: what its line leaves out is empty. Skills that are not listed keep the class's values.
+- An animation or effect with a new name works if the skin has its `.skel`, `.atlas` and `.png` in `anim/` or `fx/`.
+- A riposte line only changes how a riposte looks. The class still needs a `riposte_skill:` in its own `.info.darkest`, and the `.id` must match it. It can be the same as a normal skill's.
+- `mod/heroes/crusader/xelsword_futa_crusader_I/crusader.art.darkest` is a working example: Smite plays the healing animation. Its riposte line needs a mod that gives the crusader a riposte.
+- Moving, acting out while afflicted, icons and tooltips are not read from this file. Icons already follow the skin by file name.
 
 ## How the prototype works
 
@@ -86,6 +98,8 @@ What has been tested in game:
 | Monster skins | Yes | Yes |
 | Monster art files: replaced animations, effects and offsets | Simulated only | Yes |
 | Monster art files: animations only the skin has, `defending_area_pos_offset` | Simulated only | Not yet |
+| Hero art files: replaced animations | Simulated only | Yes |
+| Hero art files: ripostes, animations only the skin has | Simulated only | Not yet |
 | Town and provision NPCs | Yes | Yes |
 | Local mod titles | Not needed | Yes |
 
@@ -119,8 +133,9 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | File | Checks |
 |---|---|
 | `test_hero_skins.py` | Skeletons, panel preview, effects, skill and equipment icons follow the skin and are restored; two heroes of one class keep their own effects |
+| `test_hero_art.py` | Hero art files: skills, ripostes, new animations and effects, two heroes taking turns |
 | `test_monster_skins.py` | Random skins, their skeletons and effects; disabled mods are skipped |
-| `test_monster_art.py` | Reading art files; each skin's own animations, effects and offsets per skill |
+| `test_monster_art.py` | Reading art files; each skin's own animations, effects and offsets per skill, and ripostes |
 | `test_skin_warnings.py` | Warnings about pictures that do not fit their `.atlas` |
 | `test_linux_mod_titles.py` | Local mod titles, with the Linux game's own `project.xml` reader |
 

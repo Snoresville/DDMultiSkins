@@ -23,6 +23,7 @@ skill: .id "claw" .anim "attack_howl" .fx "howl" .targchestfx "blood_splatter"
 """
 SKIN_B_ART = """
 skill: .id "song" .anim "attack_horror" .fx "song" .area_pos_offset 5 6
+riposte_skill: .id "riposte1" .anim "attack_horror" .targchestfx "blood_splatter"
 defending_area_pos_offset: .offset 33 44
 """
 
@@ -94,7 +95,7 @@ check("a skin without an art file has none", art["C"], None)
 as_list = lambda a: [skill(i, s["names"], s["offsets"]) for i, s in a["skills"].items()]
 check("the original art is read right", [as_list(original), original["defend"]], [ORIGINAL, [0, -40]])
 check("skin A's art is read right", [as_list(art["A"]), art["A"]["defend"]], [EXPECTED["A"][:3], None])
-check("skin B's art is read right", [as_list(art["B"]), art["B"]["defend"]], [EXPECTED["B"][:1], [33, 44]])
+check("skin B's art is read right", [as_list(art["B"])[:1], art["B"]["defend"]], [EXPECTED["B"][:1], [33, 44]])
 check("only skeletons with an atlas are offered", art["A"]["anim"], [f"harpy.sprite.{s}.skel" for s in OWN["A"]["anim"]])
 
 # ---- in the game
@@ -144,6 +145,17 @@ with FakeGame() as fake:
     check("defend offset: original when not listed", game.use_skill(None, 0, [mobs["A"]])["defend"], [[0, -40]])
     check("defend offset: restored after the skill", game.get_defend_offset("harpy"), [0, -40])
     check("shared effects are loaded once", sorted(game.common_fx()), ["blood_splatter", "stress_cloud"])
+    game.reload_raid("harpy")
+    game.add_common_fx("harpy", "stress_cloud")  # by the game, from the class's own skills
+    game.spawn_monster("harpy again", "harpy")
+    check("shared effects are loaded again after the game dropped them",
+          sorted(set(game.common_fx())), ["blood_splatter", "stress_cloud"])
+
+    game.make_riposte("harpy", skill("riposte1", names("attack_lure", "song"), [0, 0, 0, 0]))
+    want = {k: ["attack_lure", names("attack_lure", "song")] for k in "AC"}
+    want["B"] = ["attack_horror", names("attack_horror", "", "blood_splatter")]
+    check("ripostes use the skin's own values",
+          [[game.riposte_stance(mobs[k], "harpy"), game.riposte_hit(mobs[k], "harpy")] for k in "ABCBA"], [want[k] for k in "ABCBA"])
     game.load_raid("harpy")
     check("the next raid adds the same files, no duplicates",
           [game.paths("harpy", "ActorClass.skeletons"), game.paths("harpy", "ActorClass.fx")], [lists["anim"], lists["fx"]])

@@ -49,6 +49,10 @@ const T = (function () {
     if (i >= WIN_REGS.length) throw new Error("win64 stack arguments are not supported");
     return inv.context[WIN_REGS[i]];
   }
+  function setArg(inv, args, i, value) {
+    if (target !== "windows") args[i] = value;
+    else inv.context[WIN_REGS[i]] = value;
+  }
   // On the unstripped Linux ELF, symbols can resolve functions even after a game update.
   const linuxSyms = {};
   if (target === "linux") {
@@ -63,7 +67,7 @@ const T = (function () {
     for (const k in linuxSyms) if (k.indexOf(substr) >= 0) return linuxSyms[k];
     return null;
   }
-  return { target, base, va, fn, g, off, abi, arg, fnBySymbol, profile };
+  return { target, base, va, fn, g, off, abi, arg, setArg, fnBySymbol, profile };
 })();
 
 // Split a resource path into its class and the part below the class folder. Files

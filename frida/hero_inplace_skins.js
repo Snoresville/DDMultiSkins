@@ -20,6 +20,7 @@
 //   "skeletons"  per-skin skeletons on hero actors
 //   "panel"      the character-panel preview
 //   "shared"     class-wide fx, icons and guild header
+//   "art"        a skin's own art file, see skin_art.js
 const FEATURES = T.profile.hero_features || [];
 function enabled(name) { return FEATURES.indexOf(name) >= 0; }
 function text(p, max) {
@@ -38,6 +39,15 @@ const TexLoad = native("TexLoad", "pointer", ["pointer", "pointer", "int"]);
 const GetRes = native("GetRes", "pointer", ["pointer", "pointer"]);
 const spine = makeSpine();
 const fnBuf = Memory.alloc(64); fnBuf.writeByteArray(new Uint8Array(64)); // empty std::function
+// Skins with their own art file, sent by the launcher: class -> [[root, sample file, art], ...].
+let artSkins = {};
+recv("hero_skins", function (m) {
+  artSkins = m.payload || {};
+  const counts = {};
+  for (const k in artSkins) counts[k] = artSkins[k].length;
+  dbg({ m: "heroArtSkins", counts });
+});
+const skinArt = enabled("art") ? makeSkinArt("heroes", spine, () => artSkins, (o) => dbg(o)) : null;
 function rm() { return T.g("ResourceManager").readPointer(); }
 
 const PANEL_MAX_STATES = 6;
@@ -198,7 +208,8 @@ function dressHeroFx(sprite) {
     h.skels = slotSkeletons(sprite); // a sprite that fails is not retried every frame
     const changed = spine.dressFx(sprite, h.cls, (path) => {
       const m = splitClassPath("heroes", path);
-      const skinPath = m && h.root ? normRoot(h.root) + "/" + m.rel : null;
+      // By name: another skin may have added this effect to the class.
+      const skinPath = m && h.root ? normRoot(h.root) + "/fx/" + path.substring(path.lastIndexOf("/") + 1) : null;
       if (!skinPath || !fileExists(skinPath)) return classFx(path);
       const handle = currentHandleBuf(skinPath, "skel");
       return { handle, res: GetRes(rm(), handle) };
@@ -416,10 +427,13 @@ Interceptor.attach(T.fn("SetColour"), { // Actor::SetColourVariation
         refreshSkillIcons(cls);
         if (enabled("shared")) {
           spine.forgetFx(cls);
+          if (skinArt) skinArt.lendFx(cls, curSkinRootByClass[clsName]);
           heroFx[actor.toString()] = { actor, cls, name: clsName, root: curSkinRootByClass[clsName] };
         }
       } catch (e) { dbg({ m: "swapErr", cls: clsName, err: String(e) }); }
       const sprite = actor.add(T.off("Actor.sprite")).readPointer();
+      // Without a sprite the hero is not in a raid, and neither are the class's effects.
+      if (skinArt) skinArt.wear(actor, cls, clsName, curSkinRootByClass[clsName], !sprite.isNull());
       dbg({ m: "variation", cls: clsName, isHero, index, root: curSkinRootByClass[clsName], sprite: sprite.toString(), states: sprite.isNull() ? -1 : stateCount(sprite).count });
       if (sprite.isNull() || !enabled("skeletons")) return;
       queueActor(cls, sprite, index);
@@ -465,7 +479,10 @@ if (enabled("panel")) Interceptor.attach(T.fn("SpineOverrideAtlasTextures"), { /
         swapClassTextures(clsName);
         const cls = clsByClass[clsName];
         if (cls) refreshSkillIcons(cls);
-        if (cls && enabled("shared")) spine.forgetFx(cls);
+        if (cls && enabled("shared")) {
+          spine.forgetFx(cls);
+          if (skinArt) skinArt.lendFx(cls, root);
+        }
       } catch (e) { dbg({ m: "swapErr", cls: clsName, err: String(e) }); }
       const animRoot = root + "/anim/";
       const idle = animRoot + clsName + ".sprite.idle.skel";
