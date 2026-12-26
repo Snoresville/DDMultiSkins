@@ -26,14 +26,33 @@
       "ResourceManager": "0x31d7c58",
       "StorageManager": "0x1d895f0",
       "TownController": "0x3650128"
+    },
+    "offsets": {
+      "ResourceManager.entries": "0x68"
     }
   },
   "windows": {
     "image_base": "0x140000000",
     "binary_name": "Darkest.exe",
-    "functions": {},
-    "globals": {},
-    "enabled_hooks": [],
-    "notes": "Stripped MSVC PE (no PDB). Hooks are enabled only once their addresses are mapped and verified."
+    "functions": {
+      "TexLoad": "0x140385ed0",
+      "GetRes": "0x140384620",
+      "NoveltyVisitBuilding": "0x14061b580",
+      "ProvisionOnEnterStart": "0x140694df0",
+      "SpineSetAnimation": "0x1402581f0"
+    },
+    "globals": {
+      "ResourceManager": "0x14118dfd8"
+    },
+    "enabled_hooks": [
+      "town_npc_randomizer.js"
+    ],
+    "notes": "Stripped MSVC PE (no PDB), ASLR-enabled: addresses are preferred-base VAs, rebased by targets.js. TownController::SetInputActive is inlined, so only on_building_enter rerolls are available. Hooks are listed in enabled_hooks once their addresses are mapped.",
+    "pe_timestamp": 1793378434,
+    "pe_size_of_image": 50073600,
+    "sha256": "f9d914ca1d7d9ad3ff4f151a46e4853e532ce1f5f109f700b0c1381a3f7e0d12",
+    "offsets": {
+      "ResourceManager.entries": "0x98"
+    }
   }
 }

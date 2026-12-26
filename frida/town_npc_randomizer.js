@@ -8,9 +8,6 @@
 // one folder is picked uniformly at random and the two base texture resources
 // have their ResourceEntry+0x8 Resource* swapped to that folder's textures.
 // With no variant folders, the base files remain in place.
-const MAIN = Process.enumerateModules()[0];
-const BASE = MAIN.base;
-function va(a) { return T.va(a); }
 function attachNamed(name, cb) {
   const addr = T.fn(name);
   if (addr) Interceptor.attach(addr, cb);
@@ -25,13 +22,21 @@ function text(p, max) {
     return s;
   } catch (e) { return null; }
 }
-const TexLoad = T.fn("TexLoad") ? new NativeFunction(T.fn("TexLoad"), "pointer", ["pointer", "pointer", "int"]) : null;
-const GetRes = T.fn("GetRes") ? new NativeFunction(T.fn("GetRes"), "pointer", ["pointer", "pointer"]) : null;
+const TexLoad = T.fn("TexLoad") ? new NativeFunction(T.fn("TexLoad"), "pointer", ["pointer", "pointer", "int"], T.abi) : null;
+const GetRes = T.fn("GetRes") ? new NativeFunction(T.fn("GetRes"), "pointer", ["pointer", "pointer"], T.abi) : null;
 function rm() { const g = T.g("ResourceManager"); return g ? g.readPointer() : ptr(0); }
 
 let variants = (typeof TOWN_NPC_VARIANTS !== "undefined") ? TOWN_NPC_VARIANTS : {}; // npc -> [folder, ...]
 let npcPaths = (typeof TOWN_NPC_PATHS !== "undefined") ? TOWN_NPC_PATHS : {};      // npc -> base game dir
 let mode = (typeof TOWN_NPC_MODE !== "undefined") ? TOWN_NPC_MODE : "every_activation"; // "every_activation" | "once_per_visit"
+function setMode(m) {
+  mode = m;
+  if (mode !== "on_building_enter" && !T.fn("TownSetInputActive")) {
+    send({ m: "modeUnsupported", requested: mode, using: "on_building_enter", target: T.target });
+    mode = "on_building_enter";
+  }
+}
+setMode(mode);
 let lastTownInstance = null;
 let lastBuildingRoll = {}; // building -> timestamp (ms)
 let dbgCount = 0;
@@ -51,7 +56,7 @@ function resourceEntry(handleHex) {
                        handleHex.substring(2, 4) + handleHex.substring(0, 2), 16) | 0;
   const gen = parseInt(handleHex.substring(14, 16) + handleHex.substring(12, 14) +
                        handleHex.substring(10, 12) + handleHex.substring(8, 10), 16) | 0;
-  const entries = rm().add(0x68).readPointer();
+  const entries = rm().add(T.off("ResourceManager.entries")).readPointer();
   if (entries.isNull() || idx < 0) return null;
   const entry = entries.add(idx * 0x120);
   if (entry.add(0x114).readS32() !== gen) return null;
@@ -108,7 +113,7 @@ attachNamed("NoveltyVisitBuilding", { // NoveltyTracker::visitBuilding
   onEnter(args) {
     try {
       if (mode !== "on_building_enter") return;
-      const building = text(args[1], 64);
+      const building = text(T.arg(this, args, 1), 64);
       if (!building) return;
       const now = Date.now();
       if (lastBuildingRoll[building] && now - lastBuildingRoll[building] < 800) return;
@@ -136,7 +141,7 @@ attachNamed("ProvisionOnEnterStart", { // TownUI::Panel::ProvisionSelect::OnEnte
 attachNamed("TownSetInputActive", { // TownController::SetInputActive(bool)
   onEnter(args) {
     try {
-      if (!args[1] || args[1].toInt32() === 0) return;
+      if ((T.arg(this, args, 1).toInt32() & 0xff) === 0) return;
       if (mode === "on_building_enter") return;
       const tc = T.g("TownController");
       if (!tc) return;
@@ -148,11 +153,12 @@ attachNamed("TownSetInputActive", { // TownController::SetInputActive(bool)
   }
 });
 
-recv(function (m) {
+// Filter by type: recv() fires once, and the launcher posts "skins" first.
+recv("town_npcs", function (m) {
   if (m && m.type === "town_npcs" && m.payload) {
     variants = m.payload.variants || {};
     npcPaths = m.payload.paths || npcPaths;
-    mode = m.payload.mode || "every_activation";
+    setMode(m.payload.mode || "every_activation");
     const counts = {};
     for (const b in variants) counts[b] = variants[b].length;
     send({ m: "npcConfig", mode, counts });

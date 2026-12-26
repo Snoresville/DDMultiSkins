@@ -35,6 +35,7 @@ TARGETS_PATH = os.path.join(REPO, "frida", "targets.json")
 TARGETS_JS = os.path.join(REPO, "frida", "targets.js")
 TOOLS_DIR = os.path.join(REPO, "tools")
 GADGET_PORT = 27043
+GADGET_PORT_COUNT = 32
 
 # Canonical option documentation, also mirrored in settings.json "_options".
 OPTION_DOCS = {
@@ -48,7 +49,7 @@ OPTION_DOCS = {
     },
     "game_path": {
         "default": None,
-        "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) runs data-only: mod/ content works, Frida hooks are Linux-native only.",
+        "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) loads mod/ content plus the hooks enabled for it in frida/targets.json.",
     },
 }
 
@@ -330,7 +331,10 @@ def ensure_linux_gadget():
             return None
     with open(cfg, "w", encoding="utf-8") as f:
         json.dump({"interaction": {"type": "listen", "address": "127.0.0.1",
-                                   "port": GADGET_PORT, "on_load": "resume"}}, f)
+                                   "port": GADGET_PORT, "on_load": "resume",
+                                   # Every Wine helper process inherits the gadget;
+                                   # let each take its own port so the game gets one.
+                                   "on_port_conflict": "pick-next"}}, f)
     return so
 
 
@@ -374,6 +378,67 @@ def _proton_env(game_dir):
     return env, proton
 
 
+def stuck_wineservers(env):
+    """PIDs of wineservers for this prefix that carry the gadget.
+
+    Launchers before 2026-12-26 preloaded the gadget into wineserver. It forks to
+    daemonise, which kills the gadget's threads, so exit() then hangs forever in
+    the gadget's destructor while still holding the prefix lock.
+    """
+    prefix = os.path.normpath(env["WINEPREFIX"]).lstrip("/")
+    pids = []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open(f"/proc/{entry}/comm") as f:
+                if f.read().strip() != "wineserver":
+                    continue
+            with open(f"/proc/{entry}/environ", "rb") as f:
+                variables = dict(v.split("=", 1) for v in
+                                 f.read().decode(errors="replace").split("\0") if "=" in v)
+            with open(f"/proc/{entry}/maps") as f:
+                has_gadget = "frida-gadget" in f.read()
+        except OSError:
+            continue
+        if has_gadget and os.path.normpath(variables.get("WINEPREFIX", "")).lstrip("/") == prefix:
+            pids.append(int(entry))
+    return sorted(pids)
+
+
+def start_clean_wineserver(env, proton):
+    """Start wineserver without the gadget, so Wine does not spawn one with it.
+
+    Returns False when it cannot be started. A server that is already running
+    makes this one exit with status 2, which is fine: Wine will use that one.
+    """
+    clean = {k: v for k, v in env.items() if k != "LD_PRELOAD"}
+    try:
+        rc = subprocess.run([os.path.join(proton, "files", "bin", "wineserver")], env=clean,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, timeout=15).returncode
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"[launcher] ERROR: could not start wineserver: {e}", flush=True)
+        return False
+    if rc not in (0, 2):
+        print(f"[launcher] ERROR: wineserver exited with status {rc}", flush=True)
+        return False
+    return True
+
+
+def steam_running():
+    """True when a Steam client process exists (saves and Steam API need it)."""
+    for entry in os.listdir("/proc"):
+        if entry.isdigit():
+            try:
+                with open(f"/proc/{entry}/comm") as f:
+                    if f.read().strip() == "steam":
+                        return True
+            except OSError:
+                pass
+    return False
+
+
 def load_target_profile(target):
     try:
         import json
@@ -383,11 +448,16 @@ def load_target_profile(target):
         return {}
 
 
-def hook_source(path, target, profile):
+def hook_prefix(target, profile):
     import json
-    prefix = ("var DD_TARGET = " + json.dumps(target) + ";\n"
+    return ("var DD_TARGET = " + json.dumps(target) + ";\n"
               "var DD_PROFILE = " + json.dumps(profile) + ";\n"
               + open(TARGETS_JS, "r", encoding="utf-8").read() + "\n")
+
+
+def hook_source(path, target, profile):
+    import json
+    prefix = hook_prefix(target, profile)
     source = open(path, "r", encoding="utf-8").read()
     if os.path.basename(path) == "town_npc_randomizer.js":
         settings = load_settings()
@@ -398,6 +468,50 @@ def hook_source(path, target, profile):
     return prefix + source
 
 
+def matches_profile(game, profile):
+    """True when the executable is the exact build the profile was mapped from."""
+    import hashlib
+    with open(game, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest() == profile.get("sha256")
+
+
+def find_game_gadget(profile):
+    """Attach to the gadget whose process has Darkest.exe mapped, or None.
+
+    Reuses targets.js, whose image lookup throws in every other Wine process.
+    """
+    prefix = hook_prefix("windows", profile)
+    manager = frida.get_device_manager()
+    for port in range(GADGET_PORT, GADGET_PORT + GADGET_PORT_COUNT):
+        address = f"127.0.0.1:{port}"
+        session = None
+        try:
+            session = manager.add_remote_device(address).attach("Gadget")
+            found = []
+            probe = session.create_script(prefix + "send(T.base.toString());")
+            probe.on("message", lambda m, d: found.append(m))
+            probe.load()
+            time.sleep(0.2)
+            probe.unload()
+            if found and found[0].get("type") == "send":
+                line = f"[launcher] Darkest.exe mapped at {found[0]['payload']} (gadget port {port})"
+                print(line, flush=True)
+                _log(line)
+                return session
+        except Exception:
+            pass
+        if session is not None:
+            try:
+                session.detach()
+            except Exception:
+                pass
+        try:
+            manager.remove_remote_device(address)
+        except Exception:
+            pass
+    return None
+
+
 def run_proton_with_gadget(game, game_dir, settings, args):
     """Launch Proton with the Linux Frida Gadget preloaded and load hooks into it."""
     gadget = ensure_linux_gadget()
@@ -405,31 +519,29 @@ def run_proton_with_gadget(game, game_dir, settings, args):
         print("[launcher] continuing data-only (no Frida Gadget)", flush=True)
         return 1
     env, proton = _proton_env(game_dir)
+    stuck = stuck_wineservers(env)
+    if stuck:
+        pids = " ".join(map(str, stuck))
+        print("[launcher] ERROR: hung wineserver(s) from an earlier launch block this Wine prefix.\n"
+              f"[launcher] Close the game, then clear them with: kill -9 {pids}", flush=True)
+        return 1
+    if not steam_running():
+        print("[launcher] WARNING: Steam is not running; the game will not see your Steam saves", flush=True)
+    if not start_clean_wineserver(env, proton):
+        return 1
     env["LD_PRELOAD"] = gadget
     wine = os.path.join(proton, "files", "bin", "wine")
     print(f"[launcher] Windows/Proton build: Linux Gadget {gadget}", flush=True)
     proc = subprocess.Popen([wine, game, "-skipvalidation"], env=env, cwd=game_dir,
                             stdout=open(os.path.join(TOOLS_DIR, "proton_gadget.log"), "w"),
                             stderr=subprocess.STDOUT)
+    profile = load_target_profile("windows")
     deadline = time.time() + 45
     session = None
     while not _stop and time.time() < deadline:
-        try:
-            dev = frida.get_device_manager().add_remote_device(f"127.0.0.1:{GADGET_PORT}")
-            session = dev.attach("Gadget")
-            # Make sure we attached to the Wine game process (many modules), not a launcher shim.
-            probe = session.create_script("send(Process.enumerateModules().length);")
-            counts = []
-            probe.on("message", lambda m, d: counts.append(m.get("payload")))
-            probe.load()
-            time.sleep(0.5)
-            probe.unload()
-            if counts and counts[-1] > 20:
-                break
-            session.detach()
-            session = None
-        except Exception:
-            pass
+        session = find_game_gadget(profile)
+        if session is not None:
+            break
         time.sleep(0.5)
     if session is None:
         print("[launcher] WARNING: could not connect to Frida Gadget in Proton; "
@@ -442,8 +554,10 @@ def run_proton_with_gadget(game, game_dir, settings, args):
                 stop_game(proc.pid)
         return 0
     print("[launcher] attached to Linux Gadget inside Wine game process", flush=True)
-    profile = load_target_profile("windows")
-    if not args.no_hooks:
+    if not args.no_hooks and not matches_profile(game, profile):
+        print("[launcher] WARNING: this Darkest.exe is not the build frida/targets.json was "
+              "mapped from; running data-only", flush=True)
+    elif not args.no_hooks:
         enabled = profile.get("enabled_hooks", [])
         for path in HOOKS:
             if os.path.basename(path) not in enabled:

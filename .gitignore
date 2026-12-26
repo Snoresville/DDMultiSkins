@@ -3,3 +3,4 @@ __pycache__/
 logs/
 settings.local.json
 tools/
+source/

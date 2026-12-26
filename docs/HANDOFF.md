@@ -168,7 +168,30 @@ Frida instrumentation of the Proton process is currently blocked with Frida 17.3
 - A hand-built PE64 `WINMM.dll` proxy (forwarding `timeBeginPeriod`/`timeEndPeriod`/`timeGetTime` + loading `frida-gadget.dll`) required `WINEDLLOVERRIDES=winmm=n,b` and crashed under Wine.
 - Building a patched **copy** of `Darkest.exe` with an extra PE import for `frida-gadget.dll` loads the Windows Gadget at process start with no launch options and no edits to original game files, but `frida-gadget.dll` itself faults inside Wine (`Unhandled exception c0000005` at gadget+`0x36404d`) with both `on_load: resume` and `wait`.
 
-`launch_dd.py` therefore detects `Darkest.exe`, prints a data-only notice, and launches via `steam -applaunch 262060` with no Frida hooks. Porting the hooks would additionally require remapping all Linux ELF addresses/globals/struct offsets to the MSVC PE (no PDB) and verifying Windows resource path separators.
+**Superseded:** preloading Frida's *Linux* Gadget into the Wine process (`LD_PRELOAD`) avoids all of the above, and is what `launch_dd.py` now does for `Darkest.exe`.
+
+## Windows hook port (2026-12-26)
+
+Mapped statically from `Darkest.exe` SHA-256 `f9d914ca1d7d9ad3ff4f151a46e4853e532ce1f5f109f700b0c1381a3f7e0d12`, by matching against the unstripped Linux ELF. Confirmed in the running game under Proton 11.0 on 2026-12-26: blacksmith, stage coach and provision art all switched visually, with every swap logged `ok: True` and zero hook errors. `SpineSetAnimation` is mapped but not used by any enabled hook yet.
+
+| Name | Windows VA | Evidence |
+|---|---|---|
+| `TexLoad` | `0x140385ed0` | called by the `%s/%s/%s.character.png` / `.dd.character.png` builder with `(out, path, 0)`; same handle initialisation and refcounting |
+| `GetRes` | `0x140384620` | same stride `0x120`, generation `+0x114`, ready flag `+0x11c`, returns entry `+0x8` |
+| `NoveltyVisitBuilding` | `0x14061b580` | copies a 32-byte name from arg 1, sets `+0x40`, resizes from arg1 `+0x48`, then saves `novelty_tracker.json`; 3 callers on both builds |
+| `ProvisionOnEnterStart` | `0x140694df0` | assert names `TownUI::Panel::ProvisionSelect::OnEnterStart`, line `0x8b` on both builds |
+| `SpineSetAnimation` | `0x1402581f0` | called from the above with `"provision"`, matching the Linux call site |
+| `ResourceManager::s_Instance` | `0x14118dfd8` | loaded by `TexLoad` and passed to the handle release function |
+
+Differences every ported hook must handle (use the `T` helpers in `frida/targets.js`):
+- **ASLR**: addresses are preferred-base VAs; `T.fn`/`T.g` rebase them onto the mapped image.
+- **ABI**: Frida runs as a Linux process, so `NativeFunction` needs `T.abi` and hooks must read `T.arg(this, args, i)`; plain `args[i]` returns System V registers.
+- **Struct offsets differ**: the resource entry table is at `ResourceManager+0x98` (Linux `+0x68`). Never reuse a Linux offset unverified; `T.off` throws when one is missing.
+- **Inlining**: `TownController::SetInputActive` has no standalone body, so `once_per_visit` and `every_activation` fall back to `on_building_enter`.
+
+**Keep the gadget out of `wineserver`.** It forks to daemonise, which kills the gadget's threads; `exit()` then hangs in the gadget's destructor (seen with `eu-stack`) while still holding the prefix lock, so the next launch blocks forever with no window. `launch_dd.py` starts `wineserver` without `LD_PRELOAD` first, and refuses to launch while hung servers from older runs exist.
+
+`hero_inplace_skins.js` and `monster_multiskin.js` still use hardcoded Linux addresses and offsets, and are not in the Windows `enabled_hooks`.
 
 ## Next steps
 
