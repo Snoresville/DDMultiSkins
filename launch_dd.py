@@ -559,8 +559,8 @@ def run_proton_with_gadget(game, game_dir, settings, args):
               "mapped from; running data-only", flush=True)
     elif not args.no_hooks:
         enabled = profile.get("enabled_hooks", [])
-        for path in HOOKS:
-            if os.path.basename(path) not in enabled:
+        for path in HOOKS + ([args.probe] if args.probe else []):
+            if os.path.basename(path) not in enabled and path != args.probe:
                 print(f"[launcher] skipping {os.path.basename(path)} (windows profile has no verified addresses)", flush=True)
                 continue
             try:
@@ -602,6 +602,8 @@ def main():
     ap.add_argument("--attach", type=int, metavar="PID", help="attach to a running game instead of spawning")
     ap.add_argument("--no-hooks", action="store_true", help="spawn without loading the hook scripts")
     ap.add_argument("--leave-game", action="store_true", help="keep the game running when the launcher stops")
+    ap.add_argument("--probe", type=os.path.abspath, metavar="JS",
+                    help="also load a research script, e.g. frida/research/hero_layout_probe.js")
     args = ap.parse_args()
 
     signal.signal(signal.SIGINT, _handle_signal)
@@ -638,7 +640,7 @@ def main():
         print(f"[launcher] discovered monster skins for {len(skins)} classes", flush=True)
         npc_variants, npc_paths = discover_town_npc_variants()
         print(f"[launcher] town NPC variants: {npc_variants}; mode={settings.get('town_npc_reroll_mode')}", flush=True)
-        for path in HOOKS:
+        for path in HOOKS + ([args.probe] if args.probe else []):
             source = hook_source(path, "linux", load_target_profile("linux"))
             script = session.create_script(source, name=os.path.basename(path))
             script.on("message", on_message)

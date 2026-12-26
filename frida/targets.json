@@ -20,15 +20,23 @@
       "CollectRaidAssets": "0xd82600",
       "NoveltyVisitBuilding": "0xf6e6f0",
       "ProvisionOnEnterStart": "0x1002980",
-      "TownSetInputActive": "0xd186e0"
+      "TownSetInputActive": "0xd186e0",
+      "SpineListener": "0xa73970"
     },
     "globals": {
       "ResourceManager": "0x31d7c58",
       "StorageManager": "0x1d895f0",
-      "TownController": "0x3650128"
+      "TownController": "0x3650128",
+      "HeroClasses": "0x36baae0"
     },
     "offsets": {
-      "ResourceManager.entries": "0x68"
+      "ResourceManager.entries": "0x68",
+      "StorageManager.dataDevice": "0x38",
+      "Actor.sprite": "0x10e0",
+      "Actor.class": "0x1300",
+      "ActorClass.skeletons": "0x5d0",
+      "ActorClass.fx": "0x5e8",
+      "ActorClass.skins": "0x600"
     }
   },
   "windows": {
@@ -39,10 +47,23 @@
       "GetRes": "0x140384620",
       "NoveltyVisitBuilding": "0x14061b580",
       "ProvisionOnEnterStart": "0x140694df0",
-      "SpineSetAnimation": "0x1402581f0"
+      "SpineSetAnimation": "0x1402581f0",
+      "LoadSpineData": "0x14024dc30",
+      "SpineDataCreate": "0x140380300",
+      "FileExistsOnDevice": "0x140248680",
+      "SetColour": "0x140480490",
+      "SpineOverrideAtlasTextures": "0x1402594a0",
+      "SkeletonCreate": "0x140852f20",
+      "AnimStateCreate": "0x140852c80",
+      "SetToSetupPose": "0x1408533a0",
+      "UpdateWorld": "0x140853730",
+      "SpineListener": "0x140257cb0",
+      "CollectRaidAssets": "0x14048c600"
     },
     "globals": {
-      "ResourceManager": "0x14118dfd8"
+      "ResourceManager": "0x14118dfd8",
+      "StorageManager": "0x141185248",
+      "HeroClasses": "0x142c3c308"
     },
     "enabled_hooks": [
       "town_npc_randomizer.js"
@@ -52,7 +73,13 @@
     "pe_size_of_image": 50073600,
     "sha256": "f9d914ca1d7d9ad3ff4f151a46e4853e532ce1f5f109f700b0c1381a3f7e0d12",
     "offsets": {
-      "ResourceManager.entries": "0x98"
+      "ResourceManager.entries": "0x98",
+      "StorageManager.dataDevice": "0x18",
+      "Actor.sprite": "0x10c0",
+      "Actor.class": "0x1320",
+      "ActorClass.skeletons": "0x5b0",
+      "ActorClass.fx": "0x5c8",
+      "ActorClass.skins": "0x5e0"
     }
   }
 }
