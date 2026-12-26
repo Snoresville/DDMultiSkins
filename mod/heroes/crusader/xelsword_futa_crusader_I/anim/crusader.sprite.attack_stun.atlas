@@ -1,0 +1,20 @@
+
+crusader.sprite.attack_stun.png
+size: 730,636
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack_stun
+  rotate: true
+  xy: 2, 2
+  size: 632, 661
+  orig: 632, 661
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 665, 277
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

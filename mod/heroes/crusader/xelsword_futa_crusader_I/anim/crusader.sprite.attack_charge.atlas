@@ -1,0 +1,20 @@
+
+crusader.sprite.attack_charge.png
+size: 1052,521
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack_charge
+  rotate: false
+  xy: 2, 2
+  size: 983, 517
+  orig: 983, 517
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 987, 162
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

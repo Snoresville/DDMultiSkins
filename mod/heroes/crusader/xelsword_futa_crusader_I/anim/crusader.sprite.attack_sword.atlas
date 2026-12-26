@@ -1,0 +1,20 @@
+
+crusader.sprite.attack_sword.png
+size: 874,679
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack_sword
+  rotate: false
+  xy: 2, 2
+  size: 805, 675
+  orig: 805, 675
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 809, 320
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

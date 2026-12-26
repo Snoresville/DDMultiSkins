@@ -1,7 +1,8 @@
 # Handoff: DDMultiSkins
 
-Date: 2026-12-23
+Date: 2026-12-23, last updated 2026-12-26
 Target: Darkest Dungeon 1 (2016, Red Hook Studios), Steam app 262060
+Current state: see [Effects, icons and monsters on Windows](#effects-icons-and-monsters-on-windows-2026-12-26). Earlier sections are kept as history; addresses in them are for the Linux build.
 Primary artifact: `_linux/darkest.bin.x86_64`
 SHA-256: `3676b45190f71c6cbb0c8f79f0ff4e557571359dd5eb2b588cc76c12c1705e09`
 Tools: REA 7.1.0 (Hopper Disassembler provider, Frida runtime), frida-python 17.32.1, ImageMagick
@@ -14,12 +15,13 @@ Multi-skin support for DD1 with **per-skin Spine skeletons**: skins may ship the
 
 | Path | Contents |
 |---|---|
-| `mod/` | Prototype mod `ZZPrototype`, symlinked into the game's `mods/` folder. Extra crusader skins plus a monster skin. |
+| `mod/` | Prototype mod `ZZPrototype`, symlinked into the game's `mods/` folder. Extra crusader skins, monster skins and town NPC art. |
 | `frida/stage1_append_skel.js` | Appends skin-local `<skin>/anim/*.skel` paths to `ActorClass+0x5d0` at class load. |
 | `frida/hero_inplace_skins.js` | Current hero-side script: in-place SpineData rebuild per skin slot (actor sprite, panel preview). Supersedes `prefer_skin_group.js`. |
 | `frida/prefer_skin_group.js` | Previous hero-side approach (v8): identity-based skin classification and animation-lookup suppression. Superseded; kept for reference. |
-| `frida/monster_multiskin.js` | Applies a monster class's skin 0 after `Monster::SetMonsterClass`. |
-| `frida/research/` | Read-only probes used to map the engine. |
+| `frida/monster_multiskin.js` | Adds mod skins to monster classes and dresses each monster in a random one at spawn. |
+| `frida/targets.json`, `frida/targets.js` | Per-build addresses, offsets and shared helpers. |
+| `frida/research/` | Probes used to map the engine; `anim_trace.js` records every animation bind. |
 | `launch_dd.py` | Spawns/attaches the game under Frida with all hooks preloaded; writes `logs/launcher.log`. |
 | `docs/re-brief.md` | RE brief: question, target, boundary, done criteria. |
 | `docs/re-result-note.md` | Claims with addresses/symbols and REA Evidence IDs. |
@@ -30,12 +32,12 @@ Multi-skin support for DD1 with **per-skin Spine skeletons**: skins may ship the
 ```bash
 # close any running game/launcher first (single instance, shared saves)
 python3 launch_dd.py                # spawn with hooks
-python3 launch_dd.py --attach PID   # attach to a running game
+python3 launch_dd.py --attach PID   # attach to a running game (Linux build only)
 ```
 
 Hook output goes to `logs/launcher.log` (the launcher also prints it).
 
-Important: **class-load hooks only run when the game creates classes.** Hero and monster classes are cached for the process lifetime, so changes to `stage1_append_skel.js` or to skin folders require a full game restart. Runtime hooks (`prefer_skin_group.js`, `monster_multiskin.js`) can be reloaded into a live Frida session, but the launcher holds its own session - the simplest reliable cycle is always: edit scripts -> restart via `launch_dd.py` -> load save.
+Important: **class-load hooks only run when the game creates classes.** Hero and monster classes are cached for the process lifetime, so changes to skin folders require a full game restart. The simplest reliable cycle is always: edit scripts -> restart via `launch_dd.py` -> load save.
 
 ## Engine facts established (static + runtime)
 
@@ -105,7 +107,7 @@ Class data (`ActorClass`):
 - **Vector reordering** of `PerSpineDataState` entries to prefer a skin disturbs the game's animation bookkeeping (stray battle-heal pose, cross-skin leakage). Use lookup suppression instead.
 - **Halves-based state classification** without per-sprite gating mislabels other heroes (Highwayman/Vestal stuck in afflicted pose). Only seed a sprite's skin group after Xelsword has been selected on that sprite.
 - **Resource-id matching** covered only the idle skeleton in the combat sprite; the per-sprite seed was added to cover the rest.
-- Monster multi-skin is verified for texture-level skins and per-skin skeletons (in-place SpineData rebuild at spawn). Monster skins can also ship their own `fx/` folder with `.skel`/`.atlas`/`.png` files, like hero skins: `monster_multiskin.js` rewrites `ActorClass+0x5e8` fx path strings to `<skinRoot>/fx/<file>` when the selected skin provides the file (restoring the class-root path otherwise) and swaps the class-root fx SpineData `ResourceEntry+0x8` `Resource*` (re-resolving handles via `SpineDataFactory::CreateSpineData` at `0xc3fab0`, re-applied on `ActorClass::CollectRaidAssets` at `0xd82600`). Note: fx paths/resources are per `ActorClass`, so with multiple instances of the same monster class on different skins, the most recently spawned instance's skin determines that class's fx. `hero_inplace_skins.js`'s `rewriteRaidFxPaths` is gated to `heroes/` paths so CollectRaidAssets on monster classes no longer corrupts `monsters/<class>/fx/...` into nonexistent `heroes/<class>/fx/...` paths (which caused `Couldn't read file heroes/shambler/fx/shambler.sprite.howl.skel`).
+- (The fx part of this item is superseded, see the Windows section below.) Monster multi-skin is verified for texture-level skins and per-skin skeletons (in-place SpineData rebuild at spawn). Monster skins can also ship their own `fx/` folder with `.skel`/`.atlas`/`.png` files, like hero skins: `monster_multiskin.js` rewrites `ActorClass+0x5e8` fx path strings to `<skinRoot>/fx/<file>` when the selected skin provides the file (restoring the class-root path otherwise) and swaps the class-root fx SpineData `ResourceEntry+0x8` `Resource*` (re-resolving handles via `SpineDataFactory::CreateSpineData` at `0xc3fab0`, re-applied on `ActorClass::CollectRaidAssets` at `0xd82600`). Note: fx paths/resources are per `ActorClass`, so with multiple instances of the same monster class on different skins, the most recently spawned instance's skin determines that class's fx. `hero_inplace_skins.js`'s `rewriteRaidFxPaths` is gated to `heroes/` paths so CollectRaidAssets on monster classes no longer corrupts `monsters/<class>/fx/...` into nonexistent `heroes/<class>/fx/...` paths (which caused `Couldn't read file heroes/shambler/fx/shambler.sprite.howl.skel`).
 
 ## Active-state index (RESOLVED 2026-12-23)
 
@@ -141,6 +143,8 @@ Verified in the running game: initial load, palette switching to Xelsword, save 
 
 ### fx (`.skel` / `.atlas` / `.png`)
 
+**Superseded 2026-12-26:** paths are no longer rewritten and `rewriteRaidFxPaths` is gone; see the Windows section below.
+
 `ActorClass::CollectRaidAssets` (`0xd82600`) scans `heroes/<class>/fx/*.skel` via FileMatch `.*%s%s\.sprite\..*\.skel$` and stores the resulting paths as 512-byte `FixedLengthString` entries in the vector at `ActorClass+0x5e8` (begin `+0x5e8`, end `+0x5f0`, capacity `+0x5f8`). These are the raid fx SpineData paths used when entering a dungeon; the `.atlas` and `.png` are loaded as dependencies relative to them.
 
 `rewriteRaidFxPaths(clsName)` rewrites each slot to `heroes/<class>/<skin>/fx/<file>` when the selected skin provides the file, or back to the class-root path otherwise. It runs on `Actor::SetColourVariation`, on `SpineSprite::OverrideAtlasTextures` (panel fallback), and on `ActorClass::CollectRaidAssets` `onLeave` (since CollectRaidAssets refreshes the vector on raid entry). Additionally, class-root SpineData `.skel` handles recorded from `SpineDataFactory::CreateSpineData` (`0xc3fab0`) get their `ResourceEntry+0x8` swapped the same way as textures.
@@ -162,7 +166,7 @@ Town building NPCs are static PNGs, not Spine skeletons (see above). Implemented
 
 Steam's Windows build (`_windows/win64/Darkest.exe`, PE32+, ImageBase `0x140000000`, no PDB shipped but MSVC RTTI and `.pdata` present) runs under Proton 11.0-100. The existing `mods/ZZPrototype -> mod/` symlink is picked up by the Windows build, so **data-only mod content works under Proton** (verified in-game).
 
-Frida instrumentation of the Proton process is currently blocked with Frida 17.32.1:
+Approaches that failed with Frida 17.32.1:
 - Linux-side attach to the Wine PE process (`Darkest.exe`) fails with `bootstrapper crashed with signal 11` on both `native` and default realms; `emulated` realm is not built.
 - Frida's child gating on a Proton spawn only surfaces `wineserver`, not the `wine64`/PE process at creation.
 - A hand-built PE64 `WINMM.dll` proxy (forwarding `timeBeginPeriod`/`timeEndPeriod`/`timeGetTime` + loading `frida-gadget.dll`) required `WINEDLLOVERRIDES=winmm=n,b` and crashed under Wine.
@@ -172,7 +176,7 @@ Frida instrumentation of the Proton process is currently blocked with Frida 17.3
 
 ## Windows hook port (2026-12-26)
 
-Mapped statically from `Darkest.exe` SHA-256 `f9d914ca1d7d9ad3ff4f151a46e4853e532ce1f5f109f700b0c1381a3f7e0d12`, by matching against the unstripped Linux ELF. Confirmed in the running game under Proton 11.0 on 2026-12-26: blacksmith, stage coach and provision art all switched visually, with every swap logged `ok: True` and zero hook errors. `SpineSetAnimation` is mapped but not used by any enabled hook yet.
+Mapped statically from `Darkest.exe` SHA-256 `f9d914ca1d7d9ad3ff4f151a46e4853e532ce1f5f109f700b0c1381a3f7e0d12`, by matching against the unstripped Linux ELF. Confirmed in the running game under Proton 11.0 on 2026-12-26: blacksmith, stage coach and provision art all switched visually, with every swap logged `ok: True` and zero hook errors.
 
 | Name | Windows VA | Evidence |
 |---|---|---|
@@ -193,7 +197,7 @@ Differences every ported hook must handle (use the `T` helpers in `frida/targets
 
 ### Hero hook (2026-12-26)
 
-`hero_inplace_skins.js` now takes everything from `frida/targets.json`, and `hero_features` selects which parts run per target. Windows runs `skeletons` and `panel`; `shared` (fx, icons, guild header) is ported but not enabled or tested there.
+`hero_inplace_skins.js` now takes everything from `frida/targets.json`, and `hero_features` selects which parts run per target. Both builds now run `skeletons`, `panel` and `shared` (fx, icons, guild header).
 
 - Offsets were checked in-game with `frida/research/hero_layout_probe.js` (`launch_dd.py --probe`): no failures across all 20 hero classes. On Windows `Actor` holds its sprite at `+0x10c0` and class at `+0x1320`; `ActorClass` lists are at `+0x5b0` (skeletons), `+0x5c8` (fx), `+0x5e0` (skins).
 - In-game result: the user confirmed it looks right. The log shows skins H (14 skeletons) and I (3) rebuilt and restored over repeated palette cycles, plus the panel, with no errors. A save reload was not seen in that log.
@@ -202,15 +206,45 @@ Differences every ported hook must handle (use the `T` helpers in `frida/targets
 - The panel root-bone workaround runs on Linux only. It writes computed world values (`spBone+0x40..0x4c`) that `UpdateWorld` overwrites, and Windows looks right without it.
 - **The shared script has not been run on Linux since this change**; the Linux depot was not installed.
 
-`monster_multiskin.js` still uses hardcoded Linux addresses and offsets, and is not in the Windows `enabled_hooks`.
+### Effects, icons and monsters on Windows (2026-12-26)
+
+**Loading.** The third argument of `LoadSpineData` decides whether the `.atlas` textures are loaded too. The game passes 1 for fx and 0 for actor animations, which are drawn with override textures. The first load of a file decides for good. Loading fx with 0 leaves a null texture and crashes in `SpineSprite::Draw` (`0x1402587d2`); this was the Bulwark of Faith crash.
+
+**Effects.** Each actor has its own fx sprite (`Actor.spriteFx`: Windows `+0x10c8`, Linux `+0x10e8`), built once per raid load from the class's handles (`ActorClass.fxData`, `+0xf8` on both), one slot per fx path, and reused for every skill. So:
+- Class fx paths are never rewritten.
+- Each actor's fx sprite is dressed individually with `dressFx`: heroes just before an animation bind, monsters at spawn.
+- The class entry's `Resource*` is also swapped, and cached pointers in the class handles are cleared with `forgetFx`. A handle is 16 bytes: id, generation, cached `Resource*` at `+8`.
+- Effects on the **target** build a new sprite from the class handles on each play, so the last skin applied wins. Making these per attacker was considered and declined.
+
+**Icons.** Skills the hero has active keep their own icon handles, so `refreshSkillIcons` updates those as well as the class's.
+
+**Monsters.** `monster_multiskin.js` uses `targets.json` and is enabled on Windows. The skin list it installs is freed by the game, so it must come from the game's allocator (`VectorAllocate`). The launcher supplies the skin folders; only skins whose files the game can find are used. The list is normally empty, so a class with mod skins never shows its original look, and a save reload re-rolls.
+
+**Mods.** The game mounts Workshop mods itself. With a `modfiles.txt`, only the listed files are visible.
+
+**Skin warnings.** A picture without its own `.skel` and `.atlas` is drawn with the class's. Texture coordinates are relative, so a rescaled picture fits but one with another shape looks squashed or sideways. `check_skin_maps` in `launch_dd.py` reports these with a 5% tolerance.
+
+**Test results on Windows/Proton**
+
+| What | Result |
+|---|---|
+| Bulwark of Faith after several save loads | User confirmed: no crash |
+| Active skill icons after a skin change | User confirmed |
+| Zealous Accusation effect after a skin change | User confirmed |
+| `xelsword_futa_crusader_I` camp and attack poses, after adding its missing `.atlas`/`.skel` | User confirmed |
+| Monster skins | 9 spawns of 5 classes in the last session, no hook errors, no access violations; looks in combat not yet confirmed |
+| Workshop skin with its own skeleton | Not tested |
+| Shared hooks on the Linux build | Not run; that build is not installed |
+
+**Debugging aids.** `--crash-log` writes Wine exceptions to `logs/wine_crash.log`. `--probe frida/research/anim_trace.js` writes every animation bind to `logs/anim_trace.log`, flushed per line so it survives a crash; `ok=0` means the animation was not found.
+
+**Not our bug:** with the Turbo mod, a crusader's riposte does damage but shows no animation unless another mod's `crusader.art.darkest` has a matching `riposte_skill` line. Turbo leaves art files out on purpose so skin packs can supply them.
+
+**Open issues:** skeletons and handles replaced by the hooks are never freed; whether closing the launcher always closes the game is untested.
 
 ## Next steps
 
-1. Retire the superseded pieces: `stage1_append_skel.js` and `prefer_skin_group.js` are no longer loaded by `launch_dd.py`; decide whether to delete them or keep them as reference.
-2. Give monster skin selection a real per-instance index source (spawn data, save field, or a global test counter) instead of the random test index.
-3. Test more hero skins that ship partial skeleton sets (only some animations) to exercise the per-slot fallback.
-4. Remove the temporary diagnostic logging (`m: "atlas"`, `m: "panel"`, `m: "variation"`) once the behaviour is stable.
-5. Port to the Windows/Proton build (`_windows/win64/Darkest.exe`) once the Linux prototype is stable - the mod UI behaves better there, but instrumentation is harder.
+See `docs/ROADMAP.md`. Also decide whether to delete the superseded `stage1_append_skel.js`, `prefer_skin_group.js` and `compensate_swap.js`.
 
 ## Working notes
 

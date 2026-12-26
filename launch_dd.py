@@ -14,6 +14,7 @@ Usage:
 Close any running instance first: the game is single-instance and shares saves.
 """
 import argparse
+import glob
 import os
 import signal
 import subprocess
@@ -61,6 +62,7 @@ STEAM_LIBRARY_CANDIDATES = [
 ]
 
 _stop = False
+_seen_skins = set()  # skin folders the hooks reported in use, e.g. heroes/crusader/crusader_A
 
 
 def _handle_signal(signum, frame):
@@ -79,7 +81,13 @@ def _log(line):
 
 def on_message(message, data):
     if message.get("type") == "send":
-        line = "[hook] " + repr(message.get("payload"))
+        payload = message.get("payload")
+        if isinstance(payload, dict):
+            skin = payload.get("root") if payload.get("m") == "variation" else \
+                payload.get("path") if "monster" in payload else None
+            if skin:
+                _seen_skins.add(os.path.normpath(skin).replace(os.sep, "/"))
+        line = "[hook] " + repr(payload)
         print(line, flush=True)
         _log(line)
     elif message.get("type") == "error":
@@ -89,29 +97,147 @@ def on_message(message, data):
         _log(line + "\n" + str(message.get("stack", "")))
 
 
-def discover_monster_skins(game_dir):
-    """Find monster visual-set folders in local mods and Workshop content.
-
-    Returns {class_name: [relative path, ...]} where the relative path is how
-    the game addresses the folder: local mods keep their mods/<name>/ prefix,
-    Workshop roots are mounted absolutely so only the relative part is used.
-    Gameplay variants (*.info.darkest / *.art.darkest) are excluded.
-    """
+def mod_roots(game_dir):
+    """Folders of every installed mod, local ones first, enabled in the save or not."""
     roots = []
     mods_dir = os.path.join(game_dir, "mods")
     if os.path.isdir(mods_dir):
         for entry in sorted(os.listdir(mods_dir)):
             path = os.path.join(mods_dir, entry)
             if os.path.isdir(path):
-                roots.append(("mods/" + entry + "/", path))
-    workshop = os.path.expanduser("~/.local/share/Steam/steamapps/workshop/content/262060")
+                roots.append(path)
+    # Steam keeps Workshop content in the same library as the game:
+    # <library>/steamapps/common/DarkestDungeon and <library>/steamapps/workshop.
+    steamapps = os.path.dirname(os.path.dirname(os.path.abspath(game_dir)))
+    workshop = os.path.join(steamapps, "workshop", "content", "262060")
     if os.path.isdir(workshop):
         for entry in sorted(os.listdir(workshop)):
             path = os.path.join(workshop, entry)
             if os.path.isdir(path):
-                roots.append(("", path))
+                roots.append(path)
+    return roots
+
+
+def _atlas_size(path):
+    """Page size of a single-page .atlas, or None."""
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            sizes = [line[5:].split(",") for line in f if line.startswith("size:")]
+        return (int(sizes[0][0]), int(sizes[0][1])) if len(sizes) == 1 else None
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _png_size(path):
+    try:
+        with open(path, "rb") as f:
+            head = f.read(24)
+        return (int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")) \
+            if head[:8] == b"\x89PNG\r\n\x1a\n" else None
+    except OSError:
+        return None
+
+
+def _fits(png, atlas):
+    """Atlas coordinates are relative, so a rescaled picture fits but a reshaped one
+    does not. A few percent, such as trimmed padding, is hard to see in the game."""
+    return abs(png[0] * atlas[1] - png[1] * atlas[0]) <= 0.05 * png[1] * atlas[0]
+
+
+def check_skin_maps(game_dir):
+    """Find skin pictures that do not fit the .atlas they will be drawn with.
+
+    A picture with its own .skel uses the .atlas next to it. Any other picture is
+    drawn with the class's map, from the game, its DLC or the skin's own mod.
+    Returns [(mod folder, skin path inside it, [problem, ...]), ...].
+    """
+    dlc = os.path.join(game_dir, "dlc")
+    base = [game_dir] + ([os.path.join(dlc, d) for d in sorted(os.listdir(dlc))] if os.path.isdir(dlc) else [])
+    result = []
+    for root in mod_roots(game_dir):
+        for kind in ("heroes", "monsters"):
+            for anim in sorted(glob.glob(os.path.join(glob.escape(root), kind, "*", "*", "anim"))):
+                skin = os.path.dirname(anim)
+                cls = os.path.basename(os.path.dirname(skin))
+                unmapped, reshaped, no_atlas = [], [], []
+                for png in sorted(glob.glob(os.path.join(glob.escape(anim), "*.png"))):
+                    name = os.path.basename(png)[:-4]
+                    pose, size = name.split(".sprite.")[-1], _png_size(png)
+                    if size is None:
+                        continue
+                    if os.path.isfile(png[:-4] + ".skel"):
+                        own = _atlas_size(png[:-4] + ".atlas")
+                        if not os.path.isfile(png[:-4] + ".atlas"):
+                            no_atlas.append(pose)
+                        elif own and not _fits(size, own):
+                            reshaped.append(pose)
+                        continue
+                    maps = [_atlas_size(os.path.join(b, kind, cls, "anim", name + ".atlas")) for b in base + [root]]
+                    maps = [m for m in maps if m]
+                    if maps and not any(_fits(size, m) for m in maps):
+                        unmapped.append(pose)
+                problems = []
+                if unmapped:
+                    problems.append("needs its own .atlas and .skel: " + ", ".join(unmapped))
+                if no_atlas:
+                    problems.append("has a .skel but no .atlas: " + ", ".join(no_atlas))
+                if reshaped:
+                    problems.append(".png and .atlas do not match, export them together: " + ", ".join(reshaped))
+                if problems:
+                    result.append((root, os.path.relpath(skin, root).replace(os.sep, "/"), problems))
+    return result
+
+
+def _print_block(lines):
+    text = "\n".join(["", "=" * 78] + lines + ["=" * 78, ""])
+    print("\033[1;33m" + text + "\033[0m" if sys.stdout.isatty() else text, flush=True)
+    _log(text)
+
+
+def _mod_label(root):
+    name = os.path.basename(root)
+    return "Workshop item " + name if name.isdigit() else name
+
+
+def print_skin_summary(skins):
+    """Shown before the game starts, so hook messages do not bury it."""
+    if not skins:
+        return
+    lines = [f"  SKIN WARNING: {len(skins)} installed skin(s) may look stretched or sideways, because",
+             "  some pictures do not fit the map (.atlas) the game will use for them."]
+    for root in dict.fromkeys(skin[0] for skin in skins):
+        names = {}
+        for _, path, _ in (skin for skin in skins if skin[0] == root):
+            _, cls, name = path.split("/")
+            names.setdefault(cls, []).append(name)
+        lines += ["", "  " + _mod_label(root)]
+        lines += [f"    {cls}: " + (", ".join(n) if len(n) <= 3 else f"{len(n)} skins") for cls, n in names.items()]
+    lines += ["", "  Details follow when the game closes, for the skins you came across."]
+    _print_block(lines)
+
+
+def print_seen_skin_warnings(skins):
+    """Shown last, after the game closed: what is wrong with the skins that were used."""
+    seen = [skin for skin in skins if skin[1] in _seen_skins]
+    if not seen:
+        return
+    lines = [f"  SKIN WARNING: {len(seen)} skin(s) used in this session have pictures that do not fit"]
+    for root, path, problems in seen:
+        lines += ["", f"  {path}  ({_mod_label(root)})"] + ["    - " + problem for problem in problems]
+    _print_block(lines)
+
+
+def discover_monster_skins(game_dir):
+    """Find monster visual-set folders in local mods and Workshop content.
+
+    Returns {class_name: [[skin root, sample file], ...]}, both relative to the
+    mod, because the game mounts every enabled mod over its data folder. The hook
+    uses the sample file to skip skins whose mod is not enabled in the save.
+    Gameplay variants (*.info.darkest / *.art.darkest) are excluded.
+    """
+    roots = mod_roots(game_dir)
     found = {}
-    for prefix, real_root in roots:
+    for real_root in roots:
         monsters_dir = os.path.join(real_root, "monsters")
         if not os.path.isdir(monsters_dir):
             continue
@@ -126,17 +252,17 @@ def discover_monster_skins(game_dir):
                 files = [f for f in os.listdir(set_dir) if os.path.isfile(os.path.join(set_dir, f))]
                 if any(f.endswith(".info.darkest") or f.endswith(".art.darkest") for f in files):
                     continue
-                has_png = False
-                for dirpath, dirnames, filenames in os.walk(set_dir):
-                    if any(f.endswith(".png") for f in filenames):
-                        has_png = True
-                        break
-                if not has_png:
+                # Without anim/ textures it is not a skin, for example a mod that
+                # only overrides a gameplay variant's tint.png.
+                anim_dir = os.path.join(set_dir, "anim")
+                pngs = sorted(f for f in os.listdir(anim_dir) if f.endswith(".png")) \
+                    if os.path.isdir(anim_dir) else []
+                if not pngs:
                     continue
-                rel = prefix + "monsters/" + cls + "/" + sub + "/"
-                found.setdefault(cls, [])
-                if rel not in found[cls]:
-                    found[cls].append(rel)
+                sample = os.path.relpath(os.path.join(anim_dir, pngs[0]), real_root)
+                skin = ["monsters/" + cls + "/" + sub + "/", sample.replace(os.sep, "/")]
+                if skin[0] not in [s[0] for s in found.get(cls, [])]:
+                    found.setdefault(cls, []).append(skin)
     return found
 
 
@@ -458,6 +584,7 @@ def hook_prefix(target, profile):
 def hook_source(path, target, profile):
     import json
     prefix = hook_prefix(target, profile)
+    prefix += "const DD_LOG_DIR = " + json.dumps(os.path.join(REPO, "logs")) + ";\n"
     source = open(path, "r", encoding="utf-8").read()
     if os.path.basename(path) == "town_npc_randomizer.js":
         settings = load_settings()
@@ -529,11 +656,18 @@ def run_proton_with_gadget(game, game_dir, settings, args):
         print("[launcher] WARNING: Steam is not running; the game will not see your Steam saves", flush=True)
     if not start_clean_wineserver(env, proton):
         return 1
+    wine_log = os.path.join(TOOLS_DIR, "proton_gadget.log")
+    if args.crash_log:
+        # Wine traces every exception with its address, registers and stack walk.
+        env["WINEDEBUG"] = "-all,+seh,+loaddll"
+        wine_log = os.path.join(REPO, "logs", "wine_crash.log")
+        os.makedirs(os.path.dirname(wine_log), exist_ok=True)
+        print(f"[launcher] recording Wine exceptions to {wine_log}", flush=True)
     env["LD_PRELOAD"] = gadget
     wine = os.path.join(proton, "files", "bin", "wine")
     print(f"[launcher] Windows/Proton build: Linux Gadget {gadget}", flush=True)
     proc = subprocess.Popen([wine, game, "-skipvalidation"], env=env, cwd=game_dir,
-                            stdout=open(os.path.join(TOOLS_DIR, "proton_gadget.log"), "w"),
+                            stdout=open(wine_log, "w"),
                             stderr=subprocess.STDOUT)
     profile = load_target_profile("windows")
     deadline = time.time() + 45
@@ -597,30 +731,7 @@ def run_proton_with_gadget(game, game_dir, settings, args):
     return 0
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--attach", type=int, metavar="PID", help="attach to a running game instead of spawning")
-    ap.add_argument("--no-hooks", action="store_true", help="spawn without loading the hook scripts")
-    ap.add_argument("--leave-game", action="store_true", help="keep the game running when the launcher stops")
-    ap.add_argument("--probe", type=os.path.abspath, metavar="JS",
-                    help="also load a research script, e.g. frida/research/hero_layout_probe.js")
-    args = ap.parse_args()
-
-    signal.signal(signal.SIGINT, _handle_signal)
-    signal.signal(signal.SIGTERM, _handle_signal)
-
-    settings = load_settings()
-    print_settings_help()
-
-    game = resolve_game_path(settings)
-    if game is not None:
-        game_dir = game_dir_for(game)
-        print(f"[launcher] game executable: {game}", flush=True)
-    else:
-        game_dir = REPO
-        if not args.attach:
-            return 1
-
+def run(args, settings, game, game_dir):
     if not args.attach and game.lower().endswith(".exe"):
         return run_proton_with_gadget(game, game_dir, settings, args)
 
@@ -677,6 +788,40 @@ def main():
         except Exception:
             pass
     return 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--attach", type=int, metavar="PID", help="attach to a running game instead of spawning")
+    ap.add_argument("--no-hooks", action="store_true", help="spawn without loading the hook scripts")
+    ap.add_argument("--leave-game", action="store_true", help="keep the game running when the launcher stops")
+    ap.add_argument("--crash-log", action="store_true",
+                    help="record Wine exceptions to logs/wine_crash.log (Windows build)")
+    ap.add_argument("--probe", type=os.path.abspath, metavar="JS",
+                    help="also load a research script, e.g. frida/research/hero_layout_probe.js")
+    args = ap.parse_args()
+
+    signal.signal(signal.SIGINT, _handle_signal)
+    signal.signal(signal.SIGTERM, _handle_signal)
+
+    settings = load_settings()
+    print_settings_help()
+
+    game = resolve_game_path(settings)
+    if game is not None:
+        game_dir = game_dir_for(game)
+        print(f"[launcher] game executable: {game}", flush=True)
+    else:
+        game_dir = REPO
+        if not args.attach:
+            return 1
+
+    skins = [] if args.no_hooks or game is None else check_skin_maps(game_dir)
+    print_skin_summary(skins)
+    try:
+        return run(args, settings, game, game_dir)
+    finally:
+        print_seen_skin_warnings(skins)
 
 
 if __name__ == "__main__":

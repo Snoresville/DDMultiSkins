@@ -33,10 +33,16 @@
       "ResourceManager.entries": "0x68",
       "StorageManager.dataDevice": "0x38",
       "Actor.sprite": "0x10e0",
+      "Actor.spriteFx": "0x10e8",
       "Actor.class": "0x1300",
       "ActorClass.skeletons": "0x5d0",
       "ActorClass.fx": "0x5e8",
-      "ActorClass.skins": "0x600"
+      "ActorClass.fxData": "0xf8",
+      "ActorClass.skins": "0x600",
+      "Monster.class": "0x1460",
+      "HeroClass.combatSkills": "0xbf0",
+      "HeroCombatSkill.size": "0x5b0",
+      "HeroCombatSkill.icon": "0x590"
     },
     "hero_features": [
       "skeletons",
@@ -63,7 +69,9 @@
       "SetToSetupPose": "0x1408533a0",
       "UpdateWorld": "0x140853730",
       "SpineListener": "0x140257cb0",
-      "CollectRaidAssets": "0x14048c600"
+      "CollectRaidAssets": "0x14048c600",
+      "MonsterSetMonsterClass": "0x1405fd930",
+      "VectorAllocate": "0x140235680"
     },
     "globals": {
       "ResourceManager": "0x14118dfd8",
@@ -72,7 +80,8 @@
     },
     "enabled_hooks": [
       "town_npc_randomizer.js",
-      "hero_inplace_skins.js"
+      "hero_inplace_skins.js",
+      "monster_multiskin.js"
     ],
     "notes": "Stripped MSVC PE (no PDB), ASLR-enabled: addresses are preferred-base VAs, rebased by targets.js. TownController::SetInputActive is inlined, so only on_building_enter rerolls are available. Hooks are listed in enabled_hooks once their addresses are mapped.",
     "pe_timestamp": 1793378434,
@@ -82,14 +91,21 @@
       "ResourceManager.entries": "0x98",
       "StorageManager.dataDevice": "0x18",
       "Actor.sprite": "0x10c0",
+      "Actor.spriteFx": "0x10c8",
       "Actor.class": "0x1320",
       "ActorClass.skeletons": "0x5b0",
       "ActorClass.fx": "0x5c8",
-      "ActorClass.skins": "0x5e0"
+      "ActorClass.fxData": "0xf8",
+      "ActorClass.skins": "0x5e0",
+      "Monster.class": "0x1468",
+      "HeroClass.combatSkills": "0xbd0",
+      "HeroCombatSkill.size": "0x510",
+      "HeroCombatSkill.icon": "0x4f0"
     },
     "hero_features": [
       "skeletons",
-      "panel"
+      "panel",
+      "shared"
     ]
   }
 }

@@ -1,0 +1,27 @@
+
+crusader.sprite.afflicted.png
+size: 2378,1131
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+afflicted
+  rotate: false
+  xy: 1338, 47
+  size: 743, 1082
+  orig: 743, 1082
+  offset: 0, 0
+  index: -1
+background
+  rotate: false
+  xy: 2, 2
+  size: 1334, 1127
+  orig: 1334, 1127
+  offset: 0, 0
+  index: -1
+crown
+  rotate: true
+  xy: 2083, 760
+  size: 369, 293
+  orig: 369, 293
+  offset: 0, 0
+  index: -1

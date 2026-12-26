@@ -2,7 +2,7 @@
 
 Multi-skin support for Darkest Dungeon (2016, Red Hook Studios) with **per-skin Spine skeletons** - skins can ship their own `.skel`/`.atlas` instead of being limited to texture swaps.
 
-Status: **prototype works for hero and monster skins** (native Linux build, Frida hooks). Hero skins use their own skeleton per animation slot when they ship one, base skeleton otherwise, surviving save reloads and palette changes, in the world and in the character-panel preview. Monster instances select among multiple skins with per-skin skeletons rebuilt in place at spawn.
+Status: **prototype works for hero and monster skins** through Frida hooks. It was built on the native Linux version and is now developed and tested on the Windows version under Proton; see [Target](#target) for what has been tested where. Hero skins use their own skeleton per animation slot when they ship one, base skeleton otherwise, surviving save reloads and palette changes, in the world and in the character-panel preview. Monster instances select among multiple skins with per-skin skeletons rebuilt in place at spawn.
 
 ## The problem
 
@@ -19,50 +19,89 @@ In shipped DD1:
 
 ### Legacy Skin Support
 Certain files in said features are able to fall back to the original path as needed, such as using the base game's animations or guild headers.
+A picture without its own `.skel` and `.atlas` is drawn with the class's, so it must keep the original layout. If it was drawn for another layout, it looks squashed or sideways: ship the matching `.skel` and `.atlas` next to it. The launcher warns about these (see [Skin warnings](#skin-warnings)).
 Older skin packs are still supported, but do not try to mix them with packs that rely on this launcher.
 
 ## How the prototype works
 
 Three Frida hooks against the game process:
 
-1. `frida/hero_inplace_skins.js` - at `Actor::SetColourVariation` (which covers asset load, save restore and every palette click), rebuild each existing `SpineSprite` state slot in place: if the selected skin ships `<skin>/anim/<same basename>.skel`, swap in that SpineData with a fresh skeleton/animation state; otherwise restore the base SpineData. No states are added, removed or reordered, so the game's own active-state bookkeeping stays valid. The character-panel preview sprite is handled the same way at `SpineSprite::OverrideAtlasTextures`, with the base root-bone scale copied over once (the panel does not apply the combat flip).
-2. `frida/monster_multiskin.js` - at `Monster::SetMonsterClass`, append mod skin roots to `MonsterClass+0x600`, pick a skin index for the instance, rebuild that skin's SpineData states in place at spawn, and redirect `fx/` SpineData paths and resources when the skin ships its own effects.
+1. `frida/hero_inplace_skins.js` - at `Actor::SetColourVariation` (which covers asset load, save restore and every palette click), rebuild each existing `SpineSprite` state slot in place: if the selected skin ships `<skin>/anim/<same basename>.skel`, swap in that SpineData with a fresh skeleton/animation state; otherwise restore the base SpineData. No states are added, removed or reordered, so the game's own active-state bookkeeping stays valid. The character-panel preview sprite is handled the same way at `SpineSprite::OverrideAtlasTextures` (on Linux the base root-bone scale is also copied over once). Each hero's own effects sprite is given its skin's `fx/` just before an animation plays. Skill icons, equipment icons and the guild header are swapped for the whole class.
+2. `frida/monster_multiskin.js` - at `Monster::SetMonsterClass`, append mod skin roots to the monster class's (normally empty) skin list, pick a random skin for the instance, rebuild that skin's SpineData states in place at spawn, and give that monster's own effects sprite the skin's `fx/`.
 3. `frida/town_npc_randomizer.js` - swaps building and provision NPC character textures to a randomly chosen variant folder on entry.
+
+Addresses, struct offsets and calling conventions for each build live in `frida/targets.json`, with shared helpers in `frida/targets.js`.
+
+### Known limits
+
+- Effects shown **on the target** of an attack, skill icons and the guild header are shared by the whole class: the last skin applied wins. Effects on the attacker are individual.
+- Monster skins are chosen at random at spawn and re-rolled when a save is reloaded. A class with mod skins never shows its original look.
 
 Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate_swap.js`) are kept for reference but are no longer loaded by the launcher.
 
 ## Layout
 
-- `mod/` - the prototype mod (`ZZPrototype`), symlinked into the game's `mods/` folder. Contains extra crusader skins and monster skins.
+- `launch_dd.py` - starts the game with the hooks loaded.
+- `settings.json` - options, see [Settings](#settings).
+- `mod/` - the prototype mod (`ZZPrototype`), to be symlinked into the game's `mods/` folder. Contains extra crusader skins, monster skins and town NPC art.
 - `frida/hero_inplace_skins.js`, `frida/monster_multiskin.js`, `frida/town_npc_randomizer.js` - the active hooks.
+- `frida/targets.json`, `frida/targets.js` - per-build addresses and offsets, and the helpers that use them.
 - `frida/stage1_append_skel.js`, `frida/prefer_skin_group.js`, `frida/compensate_swap.js` - earlier approaches, kept for reference (not loaded).
-- `frida/research/` - read-only probes used to map the engine (skin list, SpineData states, root bones, activation).
+- `frida/research/` - probes used to map the engine, plus `anim_trace.js`, which records every animation the game plays.
 - `docs/ROADMAP.md` - roadmap of remaining work.
+- `docs/HANDOFF.md` - engine facts, design decisions and test results.
 - `docs/re-brief.md` - scope, target, boundary, done criteria.
 - `docs/re-result-note.md` - claims with coordinates and Evidence IDs.
 - `docs/re-evidence/` - exported REA evidence bundle.
 
 ## Target
 
-- Game: Darkest Dungeon 1, Steam app 262060, Linux native build `_linux/darkest.bin.x86_64`
-- SHA-256: `3676b45190f71c6cbb0c8f79f0ff4e557571359dd5eb2b588cc76c12c1705e09`
+Darkest Dungeon 1, Steam app 262060. Addresses are specific to these builds:
+
+| Build | File | SHA-256 |
+|---|---|---|
+| Windows, via Proton 11.0 | `_windows/win64/Darkest.exe` | `f9d914ca1d7d9ad3ff4f151a46e4853e532ce1f5f109f700b0c1381a3f7e0d12` |
+| Linux native | `_linux/darkest.bin.x86_64` | `3676b45190f71c6cbb0c8f79f0ff4e557571359dd5eb2b588cc76c12c1705e09` |
+
+What has been tested in game:
+
+| Feature | Windows/Proton | Linux native |
+|---|---|---|
+| Hero skeletons, character panel | Yes | Yes, before the hooks were shared |
+| Hero effects and skill icons | Yes | Before the hooks were shared; effects by log only |
+| Monster skins | Load and spawn without errors; looks in combat not yet confirmed | Yes, before the hooks were shared |
+| Town and provision NPCs | Yes | Yes, before the hooks were shared |
+
+**The current hooks have not been run on the Linux build.** Running on Windows itself is not supported: the launcher relies on Linux and Proton.
+
 - Analysis: REA 7.1.0 with Hopper Disassembler; runtime hooks via Frida
 
 ## Settings
 
 `settings.json` documents every option with its valid values and a short description (also printed by `launch_dd.py` on startup). Machine-specific overrides — such as `game_path` when auto-detection cannot find your Steam install — go in the git-ignored `settings.local.json` (see `settings.local.json.example`).
 
-Windows/Proton (`Darkest.exe`) is **partially supported**: `mod/` loads normally, `launch_dd.py` preloads Frida's Linux Gadget into the Wine process for hook injection, and hooks are enabled per-target in `frida/targets.json`. Town NPC art and per-skin hero skeletons (actors and character panel) work in-game; hero fx/icons/guild headers and the monster hook are not enabled yet.
+For `Darkest.exe`, `launch_dd.py` preloads Frida's Linux Gadget into the Wine process (downloaded into `tools/` on first use). `frida/targets.json` controls which hooks run per build. The town NPC options `once_per_visit` and `every_activation` are not available there and act as `on_building_enter`.
+
+## Mods and Workshop
+
+The game loads enabled Workshop and local mods itself, and the hooks look skins up through the game, so skins from either should work. A Workshop skin with its own skeleton has not been tested yet. If a mod has a `modfiles.txt`, the game only sees the files listed in it, so new `.skel`, `.atlas` and `.png` files must be added there too.
+
+## Skin warnings
+
+The launcher compares each skin picture with the atlas it will be drawn with, in every installed mod (enabled or not). It prints a short summary before the game starts, and details after it closes for the skins used in that session. Both are also in `logs/launcher.log`. Differences in shape under 5% are not reported. `--no-hooks` skips the check.
 
 ## Testing
 
-1. Mount `mod/` as `mods/ZZPrototype` (already symlinked on this machine).
+1. Symlink `mod/` into the game's `mods/` folder as `ZZPrototype`, and enable the mod in your save.
 2. Close any running game instance, then launch from this repo so the hooks load before the game starts:
 
    ```bash
-   python3 launch_dd.py              # spawn the game under Frida with all hooks
-   python3 launch_dd.py --attach PID # or attach to an already running game
+   python3 launch_dd.py              # start the game with the hooks
+   python3 launch_dd.py --attach PID # or attach to a running game (Linux build only)
+
+   # when hunting a crash (Windows build): record Wine exceptions and every animation
+   python3 launch_dd.py --crash-log --probe frida/research/anim_trace.js
    ```
 
    Requires `frida` for Python (`python3 -m pip install --user frida`).
-3. Load a save, open a crusader's character panel and cycle the palette: skin H carries its own skeleton set, other skins fall back to the base skeleton.
+3. Load a save, open a crusader's character panel and cycle the palette: `xelsword_crusader_H` and `xelsword_futa_crusader_I` carry their own skeletons, `zz_crusader_E` falls back to the base skeleton.

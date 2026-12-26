@@ -1,0 +1,20 @@
+
+crusader.sprite.dead.png
+size: 391,407
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+Corpse Cru
+  rotate: false
+  xy: 2, 2
+  size: 322, 403
+  orig: 322, 403
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 326, 48
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1

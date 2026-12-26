@@ -1,0 +1,20 @@
+
+crusader.sprite.camp.png
+size: 639,552
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+camp
+  rotate: false
+  xy: 2, 2
+  size: 570, 548
+  orig: 570, 548
+  offset: 0, 0
+  index: -1
+shadow
+  rotate: true
+  xy: 574, 193
+  size: 357, 63
+  orig: 357, 63
+  offset: 0, 0
+  index: -1
