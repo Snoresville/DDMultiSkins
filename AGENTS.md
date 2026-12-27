@@ -16,6 +16,7 @@ Act liberally in creating logging for the feature under test, and use the agenti
 - frida/research: Probes, loaded with `launch_dd.py --probe`. Older ones hardcode Linux addresses.
 - logs: Not present upon initial clone. Git-ignored.
 - tools: Not present upon initial clone. Git-ignored; holds the downloaded Frida Gadget.
+- windows_test.py: Checks on Windows itself whether Frida can start and hook the game. `docs/WINDOWS.md` is the handoff for that work; read it when running on Windows.
 - check_mod.py: Checks a mod folder for files that will not work. Run `python3 check_mod.py --llm <mod folder>` after changing `mod/` or when a skin misbehaves; the first line is `OK`, `WARN` or `FAIL`.
 - tests: Automated tests, run with `python3 tests/run.py` in a few seconds. Run them after changing a hook, `frida/targets.json` or `launch_dd.py`, and add a check for each bug fixed. They do not replace testing in the game.
 - mod: A prototype mod that demonstrates the minimum amount of verifiable work.

@@ -100,6 +100,7 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
 ## Layout
 
 - `launch_dd.py` - starts the game with the hooks loaded.
+- `windows_test.py` - checks whether the hooks can work on Windows itself.
 - `check_mod.py` - checks a mod folder, see [Checking a mod](#checking-a-mod).
 - `settings.json` - options, see [Settings](#settings).
 - `mod/` - the prototype mod (`ZZPrototype`), to be symlinked into the game's `mods/` folder. Contains extra crusader skins, monster skins and town NPC art.
@@ -141,7 +142,7 @@ What has been tested in game:
 | Random looks for obstacles and traps | Simulated only | Not yet |
 | Local mod titles | Not needed | Yes |
 
-Running on Windows itself is not supported: the launcher relies on Linux and Proton.
+Running on Windows itself is not supported yet: the launcher relies on Linux and Proton. `windows_test.py` checks whether it can work, see `docs/WINDOWS.md`.
 
 - Analysis: REA 7.1.0 with Hopper Disassembler; runtime hooks via Frida
 
@@ -192,6 +193,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | `test_random_variants.py` | Random looks: every variant is used, props keep theirs when the party comes back, disabled mods are skipped |
 | `test_check_mod.py` | `check_mod.py`: one mistake of each kind is reported, a good mod is not |
 | `test_skin_warnings.py` | Warnings about pictures that do not fit their `.atlas` |
+| `test_windows_test.py` | `windows_test.py` names the step that fails, with a stand-in for starting the game |
 | `test_linux_mod_titles.py` | Local mod titles, with the Linux game's own `project.xml` reader |
 
 The hero and monster tests load the unmodified hooks on top of the real `Darkest.exe` code in a helper process, with files, graphics and Steam faked. The title test starts the Linux game frozen and never lets it run. No test opens the game or touches a save, so it can stay open.

@@ -19,6 +19,7 @@
 - [ ] Let hero skins choose their `act_out_display` and `combat_move_skill` art.
 - [ ] Handle hero skins with animation sets that differ from the base.
 - [x] Port to the Windows/Proton build.
+- [ ] Run on Windows itself: `windows_test.py` first, then the launcher, then a packaged `.exe` (`docs/WINDOWS.md`).
 - [x] Warn about skin pictures that do not fit the atlas they are drawn with.
 - [x] Confirm monster skins in combat on Windows/Proton.
 - [x] Run the shared hooks on the Linux build again.
