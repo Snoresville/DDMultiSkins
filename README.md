@@ -143,7 +143,7 @@ What has been tested in game:
 | Random looks for obstacles and traps | Simulated only | Not yet |
 | Local mod titles | Not needed | Yes |
 
-Running on Windows itself is not supported yet: the launcher relies on Linux and Proton. `windows_test.py` checks whether it can work, see `docs/WINDOWS.md`.
+Running on Windows itself is new: starting the game with `random_variants.js` worked there on 2026-12-27 (Windows 10), and `launch_dd.py` has not been tried since it was adapted. If it fails, `windows_test.py` names the step. See `docs/WINDOWS.md`.
 
 - Analysis: REA 7.1.0 with Hopper Disassembler; runtime hooks via Frida
 
@@ -195,6 +195,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | `test_check_mod.py` | `check_mod.py`: one mistake of each kind is reported, a good mod is not |
 | `test_skin_warnings.py` | Warnings about pictures that do not fit their `.atlas` |
 | `test_frida_install.py` | A missing `frida` package is downloaded once, and a failed download is explained |
+| `test_windows_launch.py` | `launch_dd.py` on Windows: finding, starting and closing the game, with a stand-in for Frida |
 | `test_windows_test.py` | `windows_test.py` names the step that fails, with a stand-in for starting the game |
 | `test_linux_mod_titles.py` | Local mod titles, with the Linux game's own `project.xml` reader |
 
@@ -209,7 +210,7 @@ They need the mapped build of `Darkest.exe` or `darkest.bin.x86_64`, from the St
 
    ```bash
    python3 launch_dd.py              # start the game with the hooks
-   python3 launch_dd.py --attach PID # or attach to a running game (Linux build only)
+   python3 launch_dd.py --attach PID # or attach to a running game (not under Proton)
 
    # when hunting a crash (Windows build): record Wine exceptions and every animation
    python3 launch_dd.py --crash-log --probe frida/research/anim_trace.js

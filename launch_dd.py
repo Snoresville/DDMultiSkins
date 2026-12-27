@@ -21,6 +21,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 
@@ -88,6 +89,7 @@ STEAM_LIBRARY_CANDIDATES = [
     os.path.expanduser("~/Steam/steamapps"),
 ]
 
+ON_WINDOWS = sys.platform == "win32"
 _stop = False
 _seen_skins = set()  # skin folders the hooks reported in use, e.g. heroes/crusader/crusader_A
 
@@ -472,9 +474,21 @@ def load_settings():
     return settings
 
 
+def _windows_steam_folders():
+    """steamapps folder of the Steam install on Windows; other drives are listed inside it."""
+    found = [r"C:\Program Files (x86)\Steam"]
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            found.insert(0, os.path.normpath(winreg.QueryValueEx(key, "SteamPath")[0]))
+    except (ImportError, OSError):
+        pass
+    return [os.path.join(p, "steamapps") for p in found]
+
+
 def _steam_library_roots():
     roots = []
-    for steamapps in STEAM_LIBRARY_CANDIDATES:
+    for steamapps in _windows_steam_folders() if ON_WINDOWS else STEAM_LIBRARY_CANDIDATES:
         if not os.path.isdir(steamapps):
             continue
         roots.append(steamapps)
@@ -810,6 +824,43 @@ def find_game_gadget(profile):
     return None
 
 
+def load_hooks(session, target, game, game_dir, settings, args):
+    """Load every hook that is enabled for this build, and send each what the mods contain."""
+    if args.no_hooks:
+        return
+    profile = load_target_profile(target)
+    if target == "windows" and not (game and matches_profile(game, profile)):
+        print("[launcher] WARNING: this Darkest.exe is not the build frida/targets.json was "
+              "mapped from; running data-only", flush=True)
+        return
+    skins, hero_art = discover_monster_skins(game_dir), discover_hero_art(game_dir)
+    variants = discover_variants(game_dir, settings["item_icon_mode"])
+    npc_variants, npc_paths = discover_town_npc_variants()
+    print(f"[launcher] found monster skins for {len(skins)} classes, {sum(map(len, hero_art.values()))} hero skins "
+          f"with their own art file, random variants for {len(variants['props'])} props and "
+          f"{len(variants['images'])} pictures, town NPC variants: {npc_variants}", flush=True)
+    enabled = profile.get("enabled_hooks")  # None: all of them
+    for path in HOOKS + ([args.probe] if args.probe else []):
+        name = os.path.basename(path)
+        if enabled is not None and name not in enabled and path != args.probe:
+            print(f"[launcher] skipping {name} (not for the {target} build)", flush=True)
+            continue
+        try:
+            script = session.create_script(hook_source(path, target, profile), name=name)
+            script.on("message", on_message)
+            script.load()
+            script.post({"type": "skins", "payload": skins})
+            script.post({"type": "hero_skins", "payload": hero_art})
+            script.post({"type": "variants", "payload": variants})
+            script.post({"type": "town_npcs", "payload": {
+                "variants": npc_variants, "paths": npc_paths, "mode": settings["town_npc_reroll_mode"]}})
+            print(f"[launcher] loaded {name} ({target} profile)", flush=True)
+        except Exception as e:
+            line = f"[launcher] hook error loading {name}: {e}"
+            print(line, flush=True)
+            _log(line)
+
+
 def run_proton_with_gadget(game, game_dir, settings, args):
     """Launch Proton with the Linux Frida Gadget preloaded and load hooks into it."""
     gadget = ensure_linux_gadget()
@@ -859,34 +910,7 @@ def run_proton_with_gadget(game, game_dir, settings, args):
                 stop_game(proc.pid)
         return 0
     print("[launcher] attached to Linux Gadget inside Wine game process", flush=True)
-    if not args.no_hooks and not matches_profile(game, profile):
-        print("[launcher] WARNING: this Darkest.exe is not the build frida/targets.json was "
-              "mapped from; running data-only", flush=True)
-    elif not args.no_hooks:
-        enabled = profile.get("enabled_hooks", [])
-        for path in HOOKS + ([args.probe] if args.probe else []):
-            if os.path.basename(path) not in enabled and path != args.probe:
-                print(f"[launcher] skipping {os.path.basename(path)} (windows profile has no verified addresses)", flush=True)
-                continue
-            try:
-                script = session.create_script(hook_source(path, "windows", profile),
-                                               name=os.path.basename(path))
-                script.on("message", on_message)
-                script.load()
-                try:
-                    script.post({"type": "skins", "payload": discover_monster_skins(game_dir)})
-                    script.post({"type": "hero_skins", "payload": discover_hero_art(game_dir)})
-                    script.post({"type": "variants", "payload": discover_variants(game_dir, settings["item_icon_mode"])})
-                    script.post({"type": "town_npcs", "payload": {
-                        "variants": discover_town_npc_variants()[0],
-                        "paths": discover_town_npc_variants()[1],
-                        "mode": settings["town_npc_reroll_mode"],
-                    }})
-                except Exception:
-                    pass
-                print(f"[launcher] loaded {os.path.basename(path)} (windows profile)", flush=True)
-            except Exception as e:
-                print(f"[launcher] hook error loading {os.path.basename(path)}: {e}", flush=True)
+    load_hooks(session, "windows", game, game_dir, settings, args)
     try:
         while not _stop:
             if proc.poll() is not None:
@@ -904,65 +928,72 @@ def run_proton_with_gadget(game, game_dir, settings, args):
     return 0
 
 
+def windows_ready(device):
+    """True when the game can be started on Windows. It runs once, and needs Steam for its saves."""
+    names = {p.name.lower(): p.pid for p in device.enumerate_processes()}
+    if "darkest.exe" in names:
+        print(f"[launcher] ERROR: the game is already running (pid {names['darkest.exe']}); close it first", flush=True)
+        return False
+    if "steam.exe" not in names:
+        print("[launcher] WARNING: Steam is not running; the game will not see your Steam saves", flush=True)
+    return True
+
+
+def close_windows_game(pid, gone, timeout=10):
+    """Ask the game to close, like the X of its window. Never forced: it may be saving."""
+    subprocess.run(["taskkill", "/PID", str(pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not gone.wait(timeout):
+        print("[launcher] the game is still open, but without the hooks now. Close it yourself "
+              "before starting it again", flush=True)
+
+
 def run(args, settings, game, game_dir):
-    if not args.attach and game.lower().endswith(".exe"):
+    windows_build = bool(game) and game.lower().endswith(".exe")
+    if windows_build and not args.attach and not ON_WINDOWS:
         return run_proton_with_gadget(game, game_dir, settings, args)
 
     device = frida.get_local_device()
+    target = "windows" if ON_WINDOWS else "linux"
     spawned = not args.attach
-    if args.attach:
-        pid = args.attach
-        session = device.attach(pid)
-        print(f"[launcher] attached to pid {pid}")
-    else:
-        pid = device.spawn([game, "-skipvalidation"], cwd=game_dir)
-        session = device.attach(pid)
-        print(f"[launcher] spawned pid {pid} (paused)")
-
-    if not args.no_hooks:
-        skins = discover_monster_skins(game_dir)
-        print(f"[launcher] discovered monster skins for {len(skins)} classes", flush=True)
-        hero_art = discover_hero_art(game_dir)
-        print(f"[launcher] hero skins with their own art file: {sum(map(len, hero_art.values()))}", flush=True)
-        variants = discover_variants(game_dir, settings["item_icon_mode"])
-        print(f"[launcher] random variants for {len(variants['props'])} props and "
-              f"{len(variants['images'])} pictures", flush=True)
-        npc_variants, npc_paths = discover_town_npc_variants()
-        print(f"[launcher] town NPC variants: {npc_variants}; mode={settings.get('town_npc_reroll_mode')}", flush=True)
-        for path in HOOKS + ([args.probe] if args.probe else []):
-            source = hook_source(path, "linux", load_target_profile("linux"))
-            script = session.create_script(source, name=os.path.basename(path))
-            script.on("message", on_message)
-            script.load()
-            try:
-                script.post({"type": "skins", "payload": skins})
-                script.post({"type": "hero_skins", "payload": hero_art})
-                script.post({"type": "variants", "payload": variants})
-                script.post({"type": "town_npcs", "payload": {
-                    "variants": npc_variants,
-                    "paths": npc_paths,
-                    "mode": settings["town_npc_reroll_mode"],
-                }})
-            except Exception:
-                pass
-            print(f"[launcher] loaded {os.path.basename(path)}", flush=True)
-
     if spawned:
-        device.resume(pid)
-        print("[launcher] resumed - the game should be starting")
+        if ON_WINDOWS and not windows_ready(device):
+            return 1
+        # Without its number the Windows game may ask Steam to start it again, without the hooks.
+        env = {"env": {"SteamAppId": "262060"}} if ON_WINDOWS else {}
+        pid = device.spawn([game, "-skipvalidation"], cwd=game_dir, **env)
+    else:
+        pid = args.attach
+    gone = threading.Event()
+    try:
+        session = device.attach(pid)
+        session.on("detached", lambda reason, crash=None: gone.set())
+        print(f"[launcher] {'spawned' if spawned else 'attached to'} pid {pid}" + (" (paused)" if spawned else ""), flush=True)
+        load_hooks(session, target, game, game_dir, settings, args)
+        if spawned:
+            device.resume(pid)
+            print("[launcher] resumed - the game should be starting", flush=True)
+    except BaseException:
+        if spawned:  # it is still frozen and never ran
+            device.kill(pid)
+        raise
 
     try:
         while not _stop:
-            if spawned and not game_alive(pid):
-                print("[launcher] game exited - closing launcher")
+            if gone.is_set() or (spawned and not ON_WINDOWS and not game_alive(pid)):
+                print("[launcher] game exited - closing launcher", flush=True)
                 break
             time.sleep(0.5)
     finally:
-        if spawned and not args.leave_game:
-            print("[launcher] stopping - closing game")
-            stop_game(pid)
+        if gone.is_set():
+            pass
+        elif spawned and not args.leave_game:
+            print("[launcher] stopping - closing game", flush=True)
+            if ON_WINDOWS:
+                close_windows_game(pid, gone)
+            else:
+                stop_game(pid)
         else:
-            print("[launcher] detaching (game keeps running)")
+            print("[launcher] detaching (game keeps running)", flush=True)
         try:
             session.detach()
         except Exception:

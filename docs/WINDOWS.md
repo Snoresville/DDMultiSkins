@@ -1,6 +1,6 @@
 # Handoff: running on Windows itself
 
-Written on Linux on 2026-12-27. **Nothing here has run on Windows yet.** `docs/HANDOFF.md` has the engine facts and applies to Windows too; this file only covers what is different.
+Written on Linux on 2026-12-27. **Step 1 passed on Windows, step 2 is written but has not run there yet.** `docs/HANDOFF.md` has the engine facts and applies to Windows too; this file only covers what is different.
 
 ## Goal
 
@@ -17,7 +17,9 @@ Do them in this order. Step 1 decides whether the rest makes sense.
 - The exe has no section of Steam's DRM wrapper, and its code is not encrypted. The game folder comes with `steam_appid.txt`, so starting the exe directly should not make Steam start it again.
 - Frida 17.32.1 has a Windows package (`win_amd64`, about 62 MB). It was used for all tests so far, so use the same version. `need_frida` in `launch_dd.py` downloads it into `tools\`.
 
-**Not known:** whether Frida can start this game frozen on Windows, whether hooks can be loaded that early, and what antivirus programs say. Under Proton the hooks are loaded when the game is already running, on Linux before it runs.
+**Result of step 1**, 2026-12-27, a friend's PC: Windows 10 (10.0.19044), Python 3.14.3, game in a library on another drive, no options. All steps passed. The game started frozen, `random_variants.js` loaded before it ran, 4068 pictures were loaded and it stayed alive for the 60 seconds. It was mapped at `0x7ff610d60000`, so relocating the addresses works. The hero, monster and town hooks were not part of that run.
+
+**Not known:** the other hooks on Windows, and what antivirus programs say about a packaged `.exe`.
 
 `docs/HANDOFF.md` lists a DLL proxy and a patched exe as failed. Those failed **under Wine**, and say nothing about Windows.
 
@@ -72,12 +74,9 @@ Write the result down here, with the Windows version and which options were used
 
 ## Step 2: the launcher
 
-What in `launch_dd.py` only works on Linux:
+`launch_dd.py` now starts the game on Windows the way `windows_test.py` does, with every hook in the profile's `enabled_hooks`. It reads Steam's folder from the registry. Ctrl+C asks the game to close with `taskkill`, without `/F`, because it may be saving. Tested with stand-ins only (`tests/test_windows_launch.py`).
 
-- `run` sends every `.exe` to `run_proton_with_gadget`. On Windows it should start the game the way `windows_test.py` does. The rest of `run` uses the `linux` profile by name.
-- `run` loads every file in `HOOKS`; for this build use only the profile's `enabled_hooks`, and check `matches_profile` first.
-- `game_alive` and `steam_running` read `/proc`. `stop_game` uses `SIGKILL`, and `os.kill` with `SIGTERM` ends a process at once on Windows, without letting it save.
-- `STEAM_LIBRARY_CANDIDATES` has only Linux folders. `steam_folders` in `windows_test.py` reads the registry.
+To try in the game: `py launch_dd.py`, load a save, cycle a crusader's skins, fight something, visit the town, then close the game, and once more end it with Ctrl+C. The log is `logs\launcher.log`.
 
 The automated tests need Linux as they are: `tests/common.py` uses `cat` as the host process, and `tests/fake_game.js` takes C functions from the Linux C library. `test_check_mod.py` and `test_skin_warnings.py` may work. Run the rest on Linux after changing a hook.
 

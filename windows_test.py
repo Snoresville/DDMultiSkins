@@ -162,18 +162,6 @@ class Test:
             script.post({"type": kind, "payload": payload})
 
 
-def steam_folders():
-    """steamapps folder of the Steam install on this Windows machine."""
-    found = [r"C:\Program Files (x86)\Steam"]
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
-            found.insert(0, os.path.normpath(winreg.QueryValueEx(key, "SteamPath")[0]))
-    except (ImportError, OSError):
-        pass
-    return [os.path.join(p, "steamapps") for p in found]
-
-
 def run(args, test):
     test.say(f"\n===== windows_test {time.strftime('%Y-%m-%d %H:%M:%S')} {vars(args)}")
     test.say(f"{platform.system()} {platform.version()}, {platform.machine()}, Python {platform.python_version()} "
@@ -182,7 +170,6 @@ def run(args, test):
         raise Failed("run this on Windows itself; on Linux use launch_dd.py")
     test.ok()
 
-    launcher.STEAM_LIBRARY_CANDIDATES[:0] = steam_folders()
     game = launcher.resolve_game_path(launcher.load_settings())
     if game is None or os.path.basename(game).lower() != GAME:
         raise Failed(f"Darkest.exe not found (got {game}); set game_path in settings.local.json")
