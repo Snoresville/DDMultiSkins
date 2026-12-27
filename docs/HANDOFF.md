@@ -294,9 +294,10 @@ The simulated `Darkest.exe` also needs a read-only first page, as in the game. W
 
 ### Random looks for props, campfire and item icons (2026-12-27)
 
-`frida/random_variants.js`; only simulated so far. The game asks for a file and gets another path, so no loaded resource is swapped.
+`frida/random_variants.js`. Tested on Linux on 2026-12-27 with the traveller's tent: the user saw both variants, one with its own skeleton and one that is only a picture, also after looting it, and the log has 5 picks without errors. The campfire was picked in the log, but nobody looked at it. Obstacles, traps, item icons, a prop keeping its look when the party comes back, and Windows/Proton have not been confirmed. The game asks for a file and gets another path, so no loaded resource is swapped.
 
 - `Prop::SetPropTypeData` loads the prop type's file (`PropType+0x288`) and builds a sprite (`Prop+0x28`) for that one prop, so props of a kind can differ. A variant with its own skeleton replaces the path given to `new_SpineData_FromFile`. A picture alone is applied to the finished sprite with `OverrideAtlasTextures`, like a skin.
+- A curio's file comes from the `Sprite Reference` column of `curios/curio_props.csv` and can belong to another curio. The hook logs each file the game asks for once, as `propFile`.
 - `Area::Enter` builds an area's props anew on every visit. Looks are remembered by area, file and order within the area. If an earlier prop of the same kind is gone on a later visit, the ones after it can change.
 - `Panel_DungeonView` loads both campfire pictures when a raid screen is made. That is also where looks of other areas are forgotten.
 - `UI::CampaignAssets::Instance::LoadItems` loads `panels/icons_equip/<type>/inv_<type>+<id>.png` for all items. The pick is kept until it runs again.

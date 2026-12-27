@@ -59,6 +59,7 @@ panels/icons_equip/trinket/inv_trinket+ring/<any name>.png
 ```
 
 - **Curios, obstacles and traps:** each one gets its own look and keeps it until the raid ends or the save is reloaded. With only a picture, the original skeleton is used, so the picture must keep the original layout. Other folders in `props/`, such as doors, work the same way.
+- **Some curios are drawn with another one's files:** `travellers_tent_tutorial` uses `travellers_tent`. The second column of `curios/curio_props.csv` tells which, and `check_mod.py` warns about it.
 - **Campfire and log:** picked separately, when a raid starts.
 - **Item icons:** picked when the game loads the icons. Every copy of an item shows the same one.
 - Variants of all enabled mods are mixed.
@@ -121,7 +122,8 @@ What has been tested in game:
 | Hero art files: replaced animations | Simulated only | Yes |
 | Hero art files: ripostes, animations only the skin has | Simulated only | Not yet |
 | Town and provision NPCs | Yes | Yes |
-| Random looks for props, campfire and item icons | Simulated only | Not yet |
+| Random looks for curios | Simulated only | Yes |
+| Random looks for obstacles, traps, the campfire and item icons | Simulated only | Not yet |
 | Local mod titles | Not needed | Yes |
 
 Running on Windows itself is not supported: the launcher relies on Linux and Proton.

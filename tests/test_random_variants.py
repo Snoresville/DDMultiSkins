@@ -53,6 +53,10 @@ with FakeGame() as fake:
     check("props look the same when the party comes back", game.enter_area("room", [CHEST] * 60 + [URN, CRATE]), room)
     check("a path with a prefix works too", as_set(game.enter_area("prefix", ["data/" + CHEST] * 60)) - LOOKS, {("data/" + CHEST, OLD + "/"), ("data/" + CHEST, RED + "/")})
 
+    check("every file the game asks for is logged once, with or without variants",
+          sorted((m["payload"]["file"], m["payload"]["variants"]) for m in fake.messages if m.get("payload", {}).get("m") == "propFile"),
+          [(CHEST, 0), (CRATE, 0), (URN, 1)])  # the first chest came before the variants
+
     # ---- campfire and icons
     asked = [game.load_picture(FIRE) for _ in range(40)]
     check("the campfire is picked for every raid", set(asked), set(variants["images"][FIRE]))

@@ -300,12 +300,28 @@ class Checker:
                 elif any(have):
                     self.error(os.path.join(folder, sub), f"not used: needs both {npc}.character.png and {npc}.dd.character.png")
 
+    def curio_files(self):
+        """Curio name -> name of the files it is drawn with, which can be another curio's."""
+        found = {}
+        for root in self.others + self.game + self.own:
+            for path in glob.glob(os.path.join(glob.escape(root), "curios", "**", "*curio_props.csv"), recursive=True):
+                for line in read(path).decode("utf-8-sig", "replace").splitlines()[1:]:
+                    cells = [c.strip() for c in line.split(",")]
+                    if len(cells) > 1 and cells[0] and cells[1]:
+                        found[cells[0]] = cells[1]
+        return found
+
     def check_variants(self):
         """Random looks for props, the campfire and item icons."""
         found = launcher.mod_variants(self.mod)
         roots = self.own + self.game + self.others
+        curios = self.curio_files() if found["props"] else {}
         for key, folders in found["props"].items():
             name = os.path.basename(key)[:-5]
+            drawn = curios.get(name, name)
+            if "/curios/" in key and drawn != name and name not in curios.values():
+                self.error(os.path.join(self.mod, os.path.dirname(key)), f"not used, the game draws {name} with the files of {drawn}: "
+                           f"move the variants to props/shared/curios/{drawn}/ and name the files after it")
             original = next((p for p in (os.path.join(r, key) for r in roots) if os.path.isfile(p)), None)
             if not original:
                 self.warn(os.path.join(self.mod, os.path.dirname(key)), f"no {name}.skel to stand in for, in the game or an installed mod")

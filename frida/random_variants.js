@@ -33,12 +33,15 @@ function lookOf(key) {
   const found = variants.props[key].filter(usable);
   return found.length ? (looks[id] = pick(found)) : null;
 }
+const logged = {};
 let redirect = null; // { from, to } while a prop with its own skeleton is being set up
 Interceptor.attach(T.fn("PropSetType"), { // Prop::SetPropTypeData(PropType const*)
   onEnter(args) {
     try {
       const file = T.arg(this, args, 1).add(T.off("PropType.graphics")), path = file.readUtf8String();
       const key = path.substring(Math.max(0, path.search(/(^|\/)props\//))).replace(/^\//, "");
+      // The file is not always named after the prop: say once which ones the game asks for.
+      if (!logged[key]) { logged[key] = true; dbg({ m: "propFile", file: key, variants: (variants.props[key] || []).length }); }
       if (!variants.props[key]) return;
       const folder = lookOf(key);
       if (!folder) return;

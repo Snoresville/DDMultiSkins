@@ -208,6 +208,12 @@ with tempfile.TemporaryDirectory() as steam:
             lambda bad: prop(f"{bad}/{CHEST}/bad", ("skel", "atlas", "png"), (100, 200)))
     mistake("WARNING", CHEST + "/bad", "not used, the files must be called chest.png, chest.skel and chest.atlas",
             lambda bad: png(f"{bad}/{CHEST}/bad/box.png"))
+    write(game_dir + "/curios/curio_props.csv", "Curio Prop Name,Sprite Reference\nchest,chest\ntent_tutorial,tent\nold_chest,chest\n")
+    for ext in ("skel", "atlas", "png"):
+        write(f"{game_dir}/props/shared/curios/tent_tutorial/tent_tutorial.{ext}", "\ntent_tutorial.png\nsize: 200,100\n")
+    mistake("ERROR", "props/shared/curios/tent_tutorial", "not used, the game draws tent_tutorial with the files of tent: "
+            "move the variants to props/shared/curios/tent/ and name the files after it",
+            lambda bad: png(f"{bad}/props/shared/curios/tent_tutorial/red/tent_tutorial.png"))
     mistake("WARNING", "props/shared/curios/chst", "no chst.skel to stand in for, in the game or an installed mod",
             lambda bad: png(f"{bad}/props/shared/curios/chst/gold/chst.png"))
     mistake("WARNING", RING + "/a.png", "another shape than the original (200x100, not 72x144), it may look stretched",
