@@ -1,55 +1,55 @@
 
 crusader.sprite.battle_heal.png
-size: 1534,753
+size: 1084,1208
 format: RGBA8888
 filter: Linear,Linear
 repeat: none
 arm_glow
   rotate: true
-  xy: 463, 299
-  size: 452, 694
-  orig: 452, 694
+  xy: 2, 771
+  size: 435, 944
+  orig: 435, 944
   offset: 0, 0
   index: -1
 cross
   rotate: true
-  xy: 2, 84
-  size: 208, 281
-  orig: 208, 281
+  xy: 836, 436
+  size: 333, 246
+  orig: 333, 246
   offset: 0, 0
   index: -1
 green_glow
-  rotate: true
-  xy: 463, 2
+  rotate: false
+  xy: 304, 12
   size: 295, 296
   orig: 295, 296
   offset: 0, 0
   index: -1
 inner_rays
   rotate: false
-  xy: 1159, 377
+  xy: 461, 395
   size: 373, 374
   orig: 373, 374
   offset: 0, 0
   index: -1
 orange_glow
-  rotate: true
-  xy: 1159, 7
+  rotate: false
+  xy: 601, 22
   size: 368, 371
   orig: 368, 371
   offset: 0, 0
   index: -1
 outer_rays
-  rotate: true
-  xy: 2, 294
+  rotate: false
+  xy: 2, 310
   size: 457, 459
   orig: 457, 459
   offset: 0, 0
   index: -1
 rim_light
-  rotate: true
-  xy: 761, 45
-  size: 252, 366
-  orig: 252, 366
+  rotate: false
+  xy: 2, 2
+  size: 300, 306
+  orig: 300, 306
   offset: 0, 0
   index: -1

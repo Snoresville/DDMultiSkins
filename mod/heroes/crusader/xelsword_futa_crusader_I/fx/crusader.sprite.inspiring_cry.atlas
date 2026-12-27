@@ -1,62 +1,62 @@
 
 crusader.sprite.inspiring_cry.png
-size: 1272,686
+size: 1854,567
 format: RGBA8888
 filter: Linear,Linear
 repeat: none
 arm_glow
   rotate: true
-  xy: 2, 232
-  size: 452, 694
-  orig: 452, 694
+  xy: 2, 43
+  size: 522, 981
+  orig: 522, 981
   offset: 0, 0
   index: -1
 inner_glow
   rotate: false
-  xy: 260, 21
+  xy: 985, 19
   size: 209, 209
   orig: 209, 209
   offset: 0, 0
   index: -1
 inner_rays
-  rotate: false
-  xy: 1009, 65
+  rotate: true
+  xy: 1571, 2
   size: 252, 251
   orig: 252, 251
   offset: 0, 0
   index: -1
 outer_glow
   rotate: false
-  xy: 698, 366
+  xy: 1224, 247
   size: 318, 318
   orig: 318, 318
   offset: 0, 0
   index: -1
 outer_rays
-  rotate: true
-  xy: 698, 56
+  rotate: false
+  xy: 1544, 256
   size: 308, 309
   orig: 308, 309
   offset: 0, 0
   index: -1
 rim_light
   rotate: false
-  xy: 1018, 318
-  size: 252, 366
-  orig: 252, 366
+  xy: 985, 230
+  size: 237, 335
+  orig: 237, 335
   offset: 0, 0
   index: -1
 shield
   rotate: true
-  xy: 2, 2
+  xy: 1313, 17
   size: 228, 256
   orig: 228, 256
   offset: 0, 0
   index: -1
 torch
-  rotate: true
-  xy: 471, 118
-  size: 112, 216
-  orig: 112, 216
+  rotate: false
+  xy: 1196, 25
+  size: 115, 203
+  orig: 115, 203
   offset: 0, 0
   index: -1
