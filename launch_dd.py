@@ -15,6 +15,7 @@ Close any running instance first: the game is single-instance and shares saves.
 """
 import argparse
 import glob
+import importlib
 import re
 import os
 import signal
@@ -22,8 +23,23 @@ import subprocess
 import sys
 import time
 
-import frida
 
+def _import_frida():
+    """The frida package, or None. Without it, Python takes this repository's frida/ folder for it."""
+    try:
+        module = importlib.import_module("frida")
+        if hasattr(module, "__version__"):
+            return module
+    except ImportError as e:
+        if e.name != "frida":
+            print(f"[launcher] Frida cannot be used: {e}", flush=True)
+    sys.modules.pop("frida", None)
+    importlib.invalidate_caches()
+    return None
+
+
+frida = _import_frida()  # need_frida() gets it when missing; check_mod.py works without
+FRIDA_VERSION = "17.32.1"  # the one the hooks were tested with
 REPO = os.path.dirname(os.path.abspath(__file__))
 HOOKS = [
     os.path.join(REPO, "frida", "hero_inplace_skins.js"),
@@ -106,6 +122,36 @@ def on_message(message, data):
         print(line, flush=True)
         print(message.get("stack", ""), flush=True)
         _log(line + "\n" + str(message.get("stack", "")))
+
+
+def need_frida():
+    """Import Frida, downloading it into tools/ first if it is missing. False if that fails.
+
+    A folder of its own leaves the user's Python alone, and also works on systems
+    that do not let pip install packages for everything.
+    """
+    global frida
+    if frida is not None:
+        return True
+    folder = os.path.join(TOOLS_DIR, f"python-frida-{FRIDA_VERSION}-{sys.platform}")
+    sys.path.append(folder)
+    frida = _import_frida()
+    if frida is not None:
+        return True
+    print(f"[launcher] Frida is missing: downloading version {FRIDA_VERSION} into {folder} "
+          "(about 60 MB, only once)...", flush=True)
+    result = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+                             "--only-binary", ":all:", "--upgrade", "--target", folder,
+                             f"frida=={FRIDA_VERSION}"])
+    if result.returncode == 0:
+        importlib.invalidate_caches()
+        frida = _import_frida()
+        if frida is not None:
+            return True
+    print("[launcher] ERROR: could not install Frida, see above. If it says \"No module named pip\", "
+          "install pip first (python3-pip on most Linux systems). Otherwise try it by hand:\n"
+          f"[launcher]   {sys.executable} -m pip install --user frida=={FRIDA_VERSION}", flush=True)
+    return False
 
 
 def mod_roots(game_dir):
@@ -934,6 +980,8 @@ def main():
     ap.add_argument("--probe", type=os.path.abspath, metavar="JS",
                     help="also load a research script, e.g. frida/research/hero_layout_probe.js")
     args = ap.parse_args()
+    if not need_frida():
+        return 1
 
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)

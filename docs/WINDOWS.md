@@ -15,7 +15,7 @@ Do them in this order. Step 1 decides whether the rest makes sense.
 - Proton runs the Windows `Darkest.exe`, so every address, offset and hook in `frida/targets.json` under `windows` is for the same file. SHA-256 `f9d914ca1d7d9ad3ff4f151a46e4853e532ce1f5f109f700b0c1381a3f7e0d12`. `windows_test.py` stops if Steam has another build.
 - The hooks ask for the `win64` calling convention by name and read arguments from registers (`frida/targets.js`), so they should not need changes.
 - The exe has no section of Steam's DRM wrapper, and its code is not encrypted. The game folder comes with `steam_appid.txt`, so starting the exe directly should not make Steam start it again.
-- Frida 17.32.1 has a Windows package (`win_amd64`, about 62 MB). It was used for all tests so far, so use the same version.
+- Frida 17.32.1 has a Windows package (`win_amd64`, about 62 MB). It was used for all tests so far, so use the same version. `need_frida` in `launch_dd.py` downloads it into `tools\`.
 
 **Not known:** whether Frida can start this game frozen on Windows, whether hooks can be loaded that early, and what antivirus programs say. Under Proton the hooks are loaded when the game is already running, on Linux before it runs.
 
@@ -25,12 +25,11 @@ Do them in this order. Step 1 decides whether the rest makes sense.
 
 1. Back up the saves: `C:\Program Files (x86)\Steam\userdata\<number>\262060\`. Steam Cloud may sync them with the Linux machine, so do not run the game on both at once.
 2. Install Darkest Dungeon in Steam, Git, and 64-bit Python from python.org.
-3. In PowerShell:
+3. In PowerShell (`windows_test.py` downloads Frida by itself on the first start):
 
    ```powershell
    git clone -b windows-native https://github.com/Snoresville/DDMultiSkins.git
    cd DDMultiSkins
-   py -m pip install frida==17.32.1
    ```
 4. Optional, to see random looks: link the example mod into the game and enable it in the save. A junction needs no administrator rights:
 

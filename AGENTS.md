@@ -27,7 +27,7 @@ The Windows build under Proton is the main target; the Linux build is unstripped
 
 ## Requirements
 
-- [frida-python](https://github.com/frida/frida-python) (via pip install): Modifies the running instance of Darkest Dungeon, without modification of the game's files itself.
+- [frida-python](https://github.com/frida/frida-python) (downloaded into `tools/` by the launcher if missing; the tests need it installed with pip): Modifies the running instance of Darkest Dungeon, without modification of the game's files itself.
 - Proton, for the Windows build.
 
 ## Roadmap

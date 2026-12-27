@@ -22,7 +22,6 @@ import traceback
 
 import launch_dd as launcher
 
-frida = launcher.frida
 LOG_PATH = os.path.join(launcher.REPO, "logs", "windows_test.log")
 GAME = "darkest.exe"
 WATCH = 60  # seconds the game has to stay alive with the hooks before the verdict
@@ -127,7 +126,7 @@ class Test:
         while time.time() < deadline and not self.gone.wait(1):
             try:
                 calls = probe.exports_sync.calls()
-            except frida.InvalidOperationError:  # the game closed in between
+            except launcher.frida.InvalidOperationError:  # the game closed in between
                 self.gone.wait(5)
         # A game that closes at once cannot be asked any more, but its messages arrived.
         seen = [m["payload"]["calls"] for m in self.messages
@@ -178,7 +177,7 @@ def steam_folders():
 def run(args, test):
     test.say(f"\n===== windows_test {time.strftime('%Y-%m-%d %H:%M:%S')} {vars(args)}")
     test.say(f"{platform.system()} {platform.version()}, {platform.machine()}, Python {platform.python_version()} "
-             f"{platform.architecture()[0]}, Frida {frida.__version__}")
+             f"{platform.architecture()[0]}, Frida {launcher.frida.__version__}")
     if sys.platform != "win32":
         raise Failed("run this on Windows itself; on Linux use launch_dd.py")
     test.ok()
@@ -191,7 +190,7 @@ def run(args, test):
         raise Failed(f"{game} is another build than the one the addresses are for")
     test.ok(game)
 
-    device = frida.get_local_device()
+    device = launcher.frida.get_local_device()
     names = {p.name.lower(): p.pid for p in device.enumerate_processes()}
     if GAME in names:
         raise Failed(f"the game is already running (pid {names[GAME]}); close it first")
@@ -210,6 +209,8 @@ def main():
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
+    if not launcher.need_frida():
+        return 1
     test = Test()
     try:
         run(args, test)

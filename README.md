@@ -194,6 +194,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | `test_random_variants.py` | Random looks: every variant is used, props keep theirs when the party comes back, disabled mods are skipped |
 | `test_check_mod.py` | `check_mod.py`: one mistake of each kind is reported, a good mod is not |
 | `test_skin_warnings.py` | Warnings about pictures that do not fit their `.atlas` |
+| `test_frida_install.py` | A missing `frida` package is downloaded once, and a failed download is explained |
 | `test_windows_test.py` | `windows_test.py` names the step that fails, with a stand-in for starting the game |
 | `test_linux_mod_titles.py` | Local mod titles, with the Linux game's own `project.xml` reader |
 
@@ -214,5 +215,5 @@ They need the mapped build of `Darkest.exe` or `darkest.bin.x86_64`, from the St
    python3 launch_dd.py --crash-log --probe frida/research/anim_trace.js
    ```
 
-   Requires `frida` for Python (`python3 -m pip install --user frida`).
+   Requires Python with pip. If the `frida` package is missing, the launcher downloads it into `tools/` on the first start (about 60 MB) and leaves the rest of your Python alone.
 3. Load a save, open a crusader's character panel and cycle the palette: `xelsword_crusader_H` and `xelsword_futa_crusader_I` carry their own skeletons, `zz_crusader_E` falls back to the base skeleton.
