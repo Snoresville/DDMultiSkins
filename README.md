@@ -13,7 +13,7 @@ In shipped DD1:
 - The embedded Spine runtime supports multiple skins per `.skel`, but the game never calls `spSkeleton_setSkinByName`.
 
 ## Features
-- Heroes can provide their own `animations`, `fx`, `guild_header.png`, `skill icons`, and `equipment icons`, in addition to their skins and portrait.
+- Heroes can provide their own `animations`, `fx`, `guild_header.png`, `skill icons`, [`camping skill icons`](#camping-skill-icons), and `equipment icons`, in addition to their skins and portrait.
 - Monsters can now procure a random skin, which may come with their own `animations`, `fx` and [art file](#monster-art-files).
 - Town NPCs and the provision NPC can use variant character art, re-rolled on building entry by default (`settings.json` also offers once per visit or on every activation).
 - Curios, obstacles, traps, the campfire and item icons can have several looks, see [Random looks for props and items](#random-looks-for-props-and-items).
@@ -45,6 +45,17 @@ riposte_skill: .id "smite" .anim "attack_axe" .fx "axe"
 - A riposte line only changes how a riposte looks. The class still needs a `riposte_skill:` in its own `.info.darkest`, and the `.id` must match it. It can be the same as a normal skill's.
 - `mod/heroes/crusader/xelsword_futa_crusader_I/crusader.art.darkest` is a working example: Smite plays the healing animation. Its riposte line needs a mod that gives the crusader a riposte.
 - Moving, acting out while afflicted, icons and tooltips are not read from this file. Icons already follow the skin by file name.
+
+### Camping skill icons
+A hero skin can bring its own, named like the game's in `raid/camping/skill_icons/`:
+
+```
+heroes/crusader/xelsword_crusader_H/camping/camp_skill_stand_tall.png
+```
+
+- They are shown for heroes who wear that skin, at camp and in the character panel. That also goes for skills that several classes share, such as `encourage`.
+- An icon the skin does not have comes from `raid/camping/skill_icons/`. A mod that replaces files there changes them for every skin.
+- The Survivalist in town shows the icons of the hero whose character panel was drawn last, and follows when you change their skin.
 
 ### Random looks for props and items
 Put variants in a folder with the name of the original. If an enabled mod has any, one is picked at random and the original is not used.
@@ -124,9 +135,10 @@ What has been tested in game:
 | Hero art files: replaced animations | Simulated only | Yes |
 | Hero art files: ripostes, animations only the skin has | Simulated only | Not yet |
 | Town and provision NPCs | Yes | Yes |
-| Random looks for curios | Simulated only | Yes |
+| Camping skill icons of a skin | Simulated only | Yes |
+| Random looks for curios and the campfire | Simulated only | Yes |
 | Random looks for item icons, `per_stack` | Simulated only | Yes |
-| Random looks for obstacles, traps and the campfire | Simulated only | Not yet |
+| Random looks for obstacles and traps | Simulated only | Not yet |
 | Local mod titles | Not needed | Yes |
 
 Running on Windows itself is not supported: the launcher relies on Linux and Proton.
@@ -173,7 +185,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 
 | File | Checks |
 |---|---|
-| `test_hero_skins.py` | Skeletons, panel preview, effects, skill and equipment icons follow the skin and are restored; two heroes of one class keep their own effects |
+| `test_hero_skins.py` | Skeletons, panel preview, effects, skill, camping and equipment icons follow the skin and are restored; two heroes of one class keep their own effects |
 | `test_hero_art.py` | Hero art files: skills, ripostes, new animations and effects, two heroes taking turns |
 | `test_monster_skins.py` | Random skins, their skeletons and effects; disabled mods are skipped |
 | `test_monster_art.py` | Reading art files; each skin's own animations, effects and offsets per skill, and ripostes |

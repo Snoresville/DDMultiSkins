@@ -183,6 +183,22 @@ with tempfile.TemporaryDirectory() as steam:
             png(f"{bad}/campaign/town/provision/inn/provision{end}.character.png")
     mistake("WARNING", "campaign/town/provision/inn", "the launcher only uses town character variants from its own mod/ folder", town)
 
+    # ---- camping skill icons
+    write(game_dir + "/raid/camping/default.camping_skills.json",
+          '{"skills": [{"id": "stand_tall", "hero_classes": ["knight"]}, {"id": "bless", "hero_classes": ["vestal"]}]}')
+    png(new + "/camping/camp_skill_stand_tall.png", (72, 72))
+    result = check_mod.Checker(good, game_dir).run()
+    check("a skin's camping icons are listed without problems", ["1 camping icon" in result.skins[1][4], result.problems], [True, []])
+
+    def camping(name, data=None):
+        def make(skin_folder):
+            png(f"{skin_folder}/camping/{name}") if data is None else write(f"{skin_folder}/camping/{name}", data)
+        return with_skin(B, "knight", make)
+    mistake("WARNING", B + "/camping/stand_tall.png", "not used, the file must be called camp_skill_<skill>.png", camping("stand_tall.png"))
+    mistake("WARNING", B + "/camping/camp_skill_stand.png", "not used, there is no camping skill called stand", camping("camp_skill_stand.png"))
+    mistake("WARNING", B + "/camping/camp_skill_bless.png", "not used, knight does not have the camping skill bless", camping("camp_skill_bless.png"))
+    mistake("ERROR", B + "/camping/camp_skill_stand_tall.png", "not a PNG picture", camping("camp_skill_stand_tall.png", b"JFIF"))
+
     # ---- random looks
     CHEST, RING = "props/shared/curios/chest", "panels/icons_equip/trinket/inv_trinket+ring"
 

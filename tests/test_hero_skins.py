@@ -99,6 +99,42 @@ with FakeGame() as fake:
     game.build_fx_sprite("reynauld", "crusader")
     check("effects are right after a save reload", cast("reynauld"), dressed)
     check("another class is not touched", game.target_fx("highwayman"), ["heroes/highwayman/fx/highwayman.sprite.smite.skel"])
+
+    # ---- camping skill icons
+    CAMP = "raid/camping/skill_icons/"
+    ICONS = [CAMP + f"camp_skill_{n}.png" for n in ("stand_tall", "encourage", "zealous_vigil")]
+    own = [SKIN + "camping/" + i[len(CAMP):] for i in ICONS[:2]] + ICONS[2:]  # no picture for the last one
+    game.make_hero("other", "highwayman")
+    game.set_colour("other", 1)
+    check("camping icons before the game loaded them: nothing to do", game.show_camp("reynauld", []), [])
+    game.add_files(own[:2])
+    for icon in ICONS:
+        game.load_resource(icon)
+    check("a skin's own camping icons are shown at camp, the game's where it has none", game.show_camp("reynauld", ICONS), own)
+    check("the next hero of the same class shows their own skin's", game.show_camp("dismas", ICONS), ICONS)
+    check("the character panel knows the hero too", [game.show_panel(h, ICONS) for h in ("reynauld", "dismas", "reynauld")], [own, ICONS, own])
+    before = game.texture_loads()
+    check("two screens with different heroes keep showing the right ones",
+          [game.show_camp(h, ICONS) for h in ("reynauld", "dismas") * 50], [own, ICONS] * 50)
+    check("... without loading them again every time", game.texture_loads(), before)
+    check("a shared skill is not changed for another class", game.show_camp("other", ICONS), ICONS)
+    game.set_colour("dismas", 1)
+    check("they follow a skin change", game.show_camp("dismas", ICONS), own)
+    game.show_camp("reynauld", ICONS)
+    for icon in ICONS:
+        game.rebuild_resource(icon)
+    check("after loading a save they are set up again", game.show_camp("reynauld", ICONS), own)
+    game.set_colour("dismas", 0)
+    check("... and restored to that save's pictures", game.show_camp("dismas", ICONS), ICONS)
+    check("no hero selected: no error", game.show_camp(None, []), [])
+    game.set_colour("dismas", 0)
+    for icon in ICONS:  # another save, nothing is known about the skin's pictures yet
+        game.rebuild_resource(icon)
+    game.set_loading(own[0], True)
+    first = game.show_camp("reynauld", ICONS)
+    game.set_loading(own[0], False)
+    check("a picture that is still loading is shown as soon as it is there", [first, game.show_camp("reynauld", ICONS)],
+          [[ICONS[0], own[1], ICONS[2]], own])
     fake.check_texture_loading()
 
     # ---- the crash recorder, frida/research/anim_trace.js

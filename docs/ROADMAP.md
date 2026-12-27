@@ -13,7 +13,9 @@
 - [x] Random looks for props, the campfire and item icons (`frida/random_variants.js`).
 - [x] Let every stack of an item have its own icon (`item_icon_mode`: `per_stack`).
 - [ ] Test merging partial stacks with `per_stack`, and make it cover dragging on Windows (`GetIconTexture(Item const*)` is inlined there).
-- [ ] Test random looks in the game: obstacles, traps and the campfire, and everything on Windows/Proton.
+- [ ] Test random looks in the game: obstacles and traps, and everything on Windows/Proton.
+- [x] Let hero skins bring their own camping skill icons.
+- [ ] Test camping skill icons on Windows/Proton.
 - [ ] Let hero skins choose their `act_out_display` and `combat_move_skill` art.
 - [ ] Handle hero skins with animation sets that differ from the base.
 - [x] Port to the Windows/Proton build.

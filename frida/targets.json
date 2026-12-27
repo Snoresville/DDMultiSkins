@@ -23,6 +23,8 @@
       "PropSetType": "0xf4aa00",
       "AreaEnter": "0xece250",
       "LoadItemIcons": "0x1176270",
+      "BannerSetCurrentHero": "0x10bb1f0",
+      "ShowCampingSkillGrid": "0x11c2d60",
       "ItemGetIcon": "0xf13ba0",
       "SellBackProvision": "0x11ae600",
       "InventoryAddItem": "0xf14a70",
@@ -50,6 +52,8 @@
       "Actor.sprite": "0x10e0",
       "Actor.spriteFx": "0x10e8",
       "Actor.class": "0x1300",
+      "Actor.colour": "0xb68",
+      "ShowCampingSkillGrid.hero": "0x1",
       "ActorClass.skeletons": "0x5d0",
       "ActorClass.fx": "0x5e8",
       "ActorClass.fxData": "0xf8",
@@ -75,7 +79,8 @@
       "skeletons",
       "panel",
       "shared",
-      "art"
+      "art",
+      "camping"
     ]
   },
   "windows": {
@@ -104,6 +109,8 @@
       "PropSetType": "0x1406077f0",
       "AreaEnter": "0x1405a2600",
       "LoadItemIcons": "0x1407b9ea0",
+      "BannerSetCurrentHero": "0x14071e8a0",
+      "ShowCampingSkillGrid": "0x1407fc6a0",
       "ItemGetIcon": "0x1405de740",
       "SellBackProvision": "0x1407ebcf0",
       "InventoryAddItem": "0x1405dfb00",
@@ -133,6 +140,8 @@
       "Actor.sprite": "0x10c0",
       "Actor.spriteFx": "0x10c8",
       "Actor.class": "0x1320",
+      "Actor.colour": "0xb68",
+      "ShowCampingSkillGrid.hero": "0x2",
       "ActorClass.skeletons": "0x5b0",
       "ActorClass.fx": "0x5c8",
       "ActorClass.fxData": "0xf8",
@@ -158,7 +167,8 @@
       "skeletons",
       "panel",
       "shared",
-      "art"
+      "art",
+      "camping"
     ]
   }
 }

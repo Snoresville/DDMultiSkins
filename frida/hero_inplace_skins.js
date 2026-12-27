@@ -21,6 +21,7 @@
 //   "panel"      the character-panel preview
 //   "shared"     class-wide fx, icons and guild header
 //   "art"        a skin's own art file, see skin_art.js
+//   "camping"    a skin's own camping skill icons
 const FEATURES = T.profile.hero_features || [];
 function enabled(name) { return FEATURES.indexOf(name) >= 0; }
 
@@ -100,21 +101,22 @@ function currentHandleBuf(path, kind) {
 // Swap the Resource* inside the ResourceEntry for each recorded class-root
 // shared resource that the selected skin provides, so the game's existing
 // handles resolve to the skin's resource. Restore the original otherwise.
+// Returns whether the skin's resource is in use now.
 function swapOneResource(path, clsName, rel, root, handles, origRes, kind, mgr) {
   try {
     // Re-resolve the handle: save reloads can rebuild the entry table.
     const hClass = currentHandleBuf(path, kind);
-    if (!hClass) return;
+    if (!hClass) return false;
     const cur = hexBytes(hClass, 16);
-    if (!cur) return;
+    if (!cur) return false;
     if (handles[path] !== cur) {
       handles[path] = cur;
       delete origRes[path];
     }
     // Wait for the load: a pending one would overwrite the swap when it lands.
-    if (GetRes(mgr, hClass).isNull()) return;
+    if (GetRes(mgr, hClass).isNull()) return false;
     const entry = resourceEntry(cur);
-    if (!entry) return;
+    if (!entry) return false;
     const resPtr = entry.add(0x8);
     if (!(path in origRes)) origRes[path] = resPtr.readPointer().toString();
     const skinPath = normRoot(root) + "/" + rel;
@@ -129,7 +131,60 @@ function swapOneResource(path, clsName, rel, root, handles, origRes, kind, mgr) 
     if (!target.isNull()) resPtr.writePointer(target);
     if (path.indexOf("guild_header") >= 0 || kind === "skel")
       dbg({ m: "swapRes", path, skinPath, kind, swapped: !!(skinRes && !skinRes.isNull()), res: target.toString() });
-  } catch (e) { dbg({ m: "swapErr", path, err: String(e) }); }
+    return !!(skinRes && !skinRes.isNull());
+  } catch (e) { dbg({ m: "swapErr", path, err: String(e) }); return false; }
+}
+// ---- camping skill icons, <skin>/camping/camp_skill_<id>.png
+// These belong to no class, and one skill can be used by many. The screens that show
+// them look every icon up again each time they draw, for one hero: lend the pictures of
+// that hero's skin just before. A picture that is still loading is tried again.
+const campHandles = {};  // icon path -> current 16-byte handle hex
+const campOrig = {};     // icon path -> original Resource* pointer (string)
+const campLent = {};     // icon path -> true once a skin's picture was put there
+let campLooks = {};      // skin -> icon path -> its Resource* pointer (string)
+let campRoot = null;     // skin the icons were last set up for
+const CAMP_ICON = /^raid\/camping\/skill_icons\/([^\/]+)$/;
+function dressCamping(hero) {
+  if (hero.isNull()) return;
+  const cls = hero.add(T.off("Actor.class")).readPointer();
+  if (cls.isNull() || !isHeroClass(cls)) return;
+  const root = skinRootAt(cls, hero.add(T.off("Actor.colour")).readS32()) || "";
+  if (root === campRoot) return;
+  // Two screens can show different heroes at once, and then this runs twice per frame.
+  const known = campLooks[root];
+  if (known) {
+    for (const path in campLent) {
+      const res = known[path] || campOrig[path], entry = resourceEntry(campHandles[path]);
+      if (res && entry) entry.add(8).writePointer(ptr(res));
+    }
+    campRoot = root;
+    return;
+  }
+  let waiting = false;
+  const look = {};
+  for (const path in campHandles) {
+    const rel = "camping/" + CAMP_ICON.exec(path)[1], own = root !== "" && fileExists(normRoot(root) + "/" + rel);
+    if (!own && !campLent[path]) continue;
+    if (swapOneResource(path, null, rel, root || "none", campHandles, campOrig, "png", rm())) {
+      campLent[path] = true;
+      look[path] = resourceEntry(campHandles[path]).add(8).readPointer().toString();
+    } else if (own) waiting = true;
+  }
+  if (waiting) return;
+  campLooks[root] = look;
+  campRoot = root;
+  dbg({ m: "campIcons", cls: text(cls.add(0x48), 64), root, icons: Object.keys(look).map((path) => CAMP_ICON.exec(path)[1]) });
+}
+if (enabled("camping")) {
+  const attach = (name, heroArg) => Interceptor.attach(T.fn(name), {
+    onEnter(args) {
+      try { dressCamping(T.arg(this, args, heroArg)); } catch (e) { dbg({ m: "campErr", err: String(e) }); }
+    }
+  });
+  attach("BannerSetCurrentHero", 1); // Panel_Banner::SetCurrentHero(Hero*, unsigned int): first thing in ShowCamp
+  // UI::Panel::CharacterDisplay::ShowCampingSkillGrid(vec2, Hero*, HeroClass const*). The
+  // position takes up an argument register on Windows only.
+  attach("ShowCampingSkillGrid", T.off("ShowCampingSkillGrid.hero"));
 }
 // Class-wide resources sit directly in heroes/<class>/ or in fx/ and icons_equip/.
 // Skin folders are not shared, and anim/ is handled per sprite: swapping it here
@@ -499,6 +554,16 @@ if (enabled("shared")) Interceptor.attach(T.fn("TexLoad"), { // TextureFactory::
   onLeave() {
     try {
       if (!this.out || !this.path) return;
+      if (CAMP_ICON.test(this.path)) {
+        const handle = hexBytes(this.out, 16);
+        if (campHandles[this.path] !== handle) { // the game loads them with a save, as new entries
+          campHandles[this.path] = handle;
+          delete campOrig[this.path];
+          delete campLent[this.path];
+          campLooks = {};
+          campRoot = null;
+        }
+      }
       if (!isSharedPath(this.path)) return;
       if (!(this.path in texHandles)) texHandles[this.path] = hexBytes(this.out, 16);
     } catch (e) {}

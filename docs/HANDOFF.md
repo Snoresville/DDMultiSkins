@@ -294,7 +294,7 @@ The simulated `Darkest.exe` also needs a read-only first page, as in the game. W
 
 ### Random looks for props, campfire and item icons (2026-12-27)
 
-`frida/random_variants.js`. Tested on Linux on 2026-12-27 with the traveller's tent: the user saw both variants, one with its own skeleton and one that is only a picture, also after looting it, and the log has 5 picks without errors. The campfire was picked in the log, but nobody looked at it. Obstacles, traps, item icons, a prop keeping its look when the party comes back, and Windows/Proton have not been confirmed. The game asks for a file and gets another path, so no loaded resource is swapped.
+`frida/random_variants.js`. Tested on Linux on 2026-12-27 with the traveller's tent: the user saw both variants, one with its own skeleton and one that is only a picture, also after looting it, and the log has 5 picks without errors. The user has seen the campfire variants as well. Obstacles, traps, a prop keeping its look when the party comes back, and Windows/Proton have not been confirmed. The game asks for a file and gets another path, so no loaded resource is swapped.
 
 - `Prop::SetPropTypeData` loads the prop type's file (`PropType+0x288`) and builds a sprite (`Prop+0x28`) for that one prop, so props of a kind can differ. A variant with its own skeleton replaces the path given to `new_SpineData_FromFile`. A picture alone is applied to the finished sprite with `OverrideAtlasTextures`, like a skin.
 - A curio's file comes from the `Sprite Reference` column of `curios/curio_props.csv` and can belong to another curio. The hook logs each file the game asks for once, as `propFile`.
@@ -314,3 +314,13 @@ The simulated `Darkest.exe` also needs a read-only first page, as in the game. W
 - The tag is written when an item is first drawn, in `Item::GetIcon`. On return, only the `Resource*` at `+0x8` of the returned handle is replaced. The handle itself stays, because the game releases it.
 - `GetIcon` is a member function that returns a struct: on Windows the item comes first and the returned handle second, on Linux the other way round.
 - Confirmed in the game on Linux: stacks with their own look, also in the provision shop and while dragging, and keeping it when bought and sold back. Leaving the provision screen and coming back picks new looks, which the user likes. Not confirmed: merging two partial stacks, and Windows/Proton.
+
+### Camping skill icons (2026-12-27)
+
+`<skin>/camping/camp_skill_<id>.png`, in `frida/hero_inplace_skins.js` (feature `camping`). Confirmed in the game on Linux on 2026-12-27: the icons follow the skin in the character panel, at camp and at the Survivalist, which refreshes while it is open because the panel next to it is drawn from the same entries.
+
+- The icons belong to no class: `HeroDisplay::App` loads `raid/camping/skill_icons/camp_skill_%s.png` for every skill into one map, with a save. Every screen copies the handle from there and looks it up again on each draw, so unlike combat skill icons nothing has to be refreshed.
+- On Windows the function that returns an icon is inlined into `Panel_Banner::ShowCamp`, so the picture behind the resource entry is swapped instead, as for the other class-wide files, just before a screen draws for one hero.
+- `ShowCamp` first calls `Panel_Banner::SetCurrentHero(Hero*, unsigned int)`, on both builds. The battle screen calls it too, which is harmless. The character panel uses `ShowCampingSkillGrid(vec2, Hero*, HeroClass const*)`; on Windows the `vec2` takes an integer register, so the hero is one argument later.
+- The camp screen and the character panel can show different heroes at the same time, so the icons are swapped back and forth every frame. Each skin's pictures are remembered until the game loads the icons again.
+- The hero's skin is read from `Actor+0xb68`, the same on both builds.

@@ -28,7 +28,7 @@ const files = {};              // files that "exist"
 const resources = {};          // path -> { ptr, index }
 const loadedWithTextures = {}; // path -> third argument of its first load
 const classes = {}, baseLists = {}, actors = {};
-let lastTexture = null, stance = null, lastAttack = null;
+let textureLoads = 0, lastTexture = null, stance = null, lastAttack = null;
 let itemIcon = null;    // handle of the only icon in the game
 const items = {};       // name -> Inventory::Item
 const overrides = {}; // sprite -> last texture folder
@@ -245,7 +245,7 @@ rpc.exports = {
       if (!(p in loadedWithTextures)) loadedWithTextures[p] = textures & 0xff;
       return writeHandle(out, p);
     }, "pointer", ["pointer", "pointer", "int", "pointer"]);
-    replace("TexLoad", (out, path) => writeHandle(out, lastTexture = path.readUtf8String()), "pointer", ["pointer", "pointer", "int"]);
+    replace("TexLoad", (out, path) => { textureLoads++; return writeHandle(out, lastTexture = path.readUtf8String()); }, "pointer", ["pointer", "pointer", "int"]);
     replace("SetColour", (actor, i) => { actor.add(COLOUR).writeS32(i); }, "void", ["pointer", "int"]);
     replace("SpineOverrideAtlasTextures", (sprite, folder) => { overrides[sprite] = folder.readUtf8String(); }, "void", ["pointer", "pointer"]);
     replace("SpineSetAnimation", () => 1, "uint8", ["pointer", "pointer", "int", "int"]);
@@ -261,6 +261,9 @@ rpc.exports = {
     // Hands out the icon's own handle, without looking at the item.
     replace("ItemGetIcon", (item, out) => { Memory.copy(out, itemIcon, 16); return out; }, "pointer", ["pointer", "pointer"]);
     // The shop makes a new item for what it gets back.
+    // The screens that show camping skills, each for one hero.
+    replace("BannerSetCurrentHero", () => {}, "void", ["pointer", "pointer", "uint"]);
+    replace("ShowCampingSkillGrid", () => {}, "void", ["pointer", "pointer", "pointer", "pointer"]);
     replace("SellBackProvision", (item, amount) => {
       const made = newItem(amount);
       call(F.InventoryAddItem, "void", ["pointer", "pointer", "int"], ptr(0), made, 1);
@@ -455,6 +458,25 @@ rpc.exports = {
   changedBytes(name, other) {
     const a = new Uint8Array(items[name].readByteArray(ITEM.size)), b = new Uint8Array(items[other].readByteArray(ITEM.size));
     return [...a.keys()].filter((i) => a[i] !== b[i]);
+  },
+
+  // ---- camping skill icons, looked up anew on every draw
+  showCamp(hero, icons) {
+    call(F.BannerSetCurrentHero, "void", ["pointer", "pointer", "uint"], ptr(1), hero === null ? ptr(0) : actors[hero], 4);
+    return icons.map((p) => pathOf(behind(resource(p).index)));
+  },
+  showPanel(hero, icons) {
+    const cls = actors[hero].add(field("Actor.class")).readPointer();
+    call(F.ShowCampingSkillGrid, "void", ["pointer", "pointer", "pointer", "pointer"], ptr(1), ptr(0x1234), actors[hero], cls);
+    return icons.map((p) => pathOf(behind(resource(p).index)));
+  },
+  // Loading a save can build a file's entry anew, and the old picture is gone.
+  rebuildResource(path) { delete resources[path]; this.loadResource(path); },
+  textureLoads() { return textureLoads; },
+  // The picture's file is still being read: its entry has no resource yet.
+  setLoading(path, loading) {
+    const entry = table.add(resource(path).index * ENTRY + 8);
+    entry.writePointer(loading ? ptr(0) : resource(path).ptr);
   },
 
   // ---- monsters and skills

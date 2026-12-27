@@ -10,6 +10,7 @@ It only reads files. The exit code is 1 when there are errors, 0 otherwise.
 import argparse
 import contextlib
 import glob
+import json
 import os
 import re
 import sys
@@ -64,6 +65,7 @@ class Checker:
         self.notes = []
         self.skins = []     # (kind, class, folder, summary)
         self.classes = {}   # (kind, class) -> what the mod replaces for the whole class
+        self.camping = None # camping skill id -> classes that have it
         self.towns = []
         self.variants = []  # (file it stands in for, [variant, ...])
         self.used = []      # files the launcher or the game takes from the mod's skins
@@ -106,6 +108,38 @@ class Checker:
                 for line, i in re.findall(r'^\s*(skill|combat_skill|riposte_skill):.*?\.id\s+"?([^\s"]+)', text, re.M):
                     (ripostes if line == "riposte_skill" else skills).add(i)
         return skills, ripostes
+
+    def camping_skills(self):
+        if self.camping is None:
+            self.camping = {}
+            for root in self.own + self.game + self.others:
+                for path in glob.glob(os.path.join(glob.escape(root), "raid", "camping", "*camping_skills.json")):
+                    try:
+                        for skill in json.loads(read(path).decode("utf-8-sig", "replace"))["skills"]:
+                            self.camping.setdefault(skill["id"], set()).update(skill.get("hero_classes", []))
+                    except (ValueError, KeyError, TypeError):
+                        continue  # the game is less strict than JSON
+        return self.camping
+
+    def check_camping(self, folder, cls):
+        """A hero skin's own camping skill icons. Returns how many can be used."""
+        skills, used = self.camping_skills(), 0
+        for name in files(folder):
+            path = os.path.join(folder, name)
+            m = re.match(r"camp_skill_(.+)\.png$", name)
+            if not name.endswith(".png"):
+                continue
+            if not m:
+                self.warn(path, "not used, the file must be called camp_skill_<skill>.png")
+            elif launcher._png_size(path) is None:
+                self.error(path, "not a PNG picture")
+            elif skills and m[1] not in skills:
+                self.warn(path, f"not used, there is no camping skill called {m[1]}")
+            elif skills and cls not in skills[m[1]]:
+                self.warn(path, f"not used, {cls} does not have the camping skill {m[1]}")
+            else:
+                used += 1
+        return used
 
     # ---- files
     def check_sprites(self, folder, kind, cls, part):
@@ -195,6 +229,9 @@ class Checker:
             for label, count in (("skill icon", len(icons)), ("equipment icon", len(files(os.path.join(folder, "icons_equip"), ".png")))):
                 if count:
                     summary.append(plural(count, label))
+            count = self.check_camping(os.path.join(folder, "camping"), cls)
+            if count:
+                summary.append(plural(count, "camping icon"))
             if os.path.isfile(os.path.join(folder, cls + "_guild_header.png")):
                 summary.append("guild header")
         if art:
