@@ -133,12 +133,13 @@ What has been tested in game:
 | Monster skins | Yes | Yes |
 | Monster art files: replaced animations, effects and offsets | Simulated only | Yes |
 | Monster art files: animations only the skin has, `defending_area_pos_offset` | Simulated only | Not yet |
-| Hero art files: replaced animations | Simulated only | Yes |
+| Hero art files: replaced animations | Yes | Yes |
 | Hero art files: ripostes, animations only the skin has | Simulated only | Not yet |
 | Town and provision NPCs | Yes | Yes |
-| Camping skill icons of a skin | Simulated only | Yes |
-| Random looks for curios and the campfire | Simulated only | Yes |
-| Random looks for item icons, `per_stack` | Simulated only | Yes |
+| Camping skill icons of a skin | Yes | Yes |
+| Random looks for curios | Yes | Yes |
+| Random looks for the campfire | Simulated only | Yes |
+| Random looks for item icons, `per_stack` | Yes | Yes |
 | Random looks for obstacles and traps | Simulated only | Not yet |
 | Local mod titles | Not needed | Yes |
 

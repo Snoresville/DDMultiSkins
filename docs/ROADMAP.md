@@ -9,13 +9,14 @@
 - [ ] Confirm animations only a skin has, and `defending_area_pos_offset`, in game: the SnoresLewds siren (Cove boss) uses new animations.
 - [ ] Test monster art files on Windows/Proton.
 - [x] Let hero skins ship their own art file (`frida/skin_art.js`).
-- [ ] Test hero art files on Windows/Proton, and ripostes in the game on both builds.
+- [x] Test hero art files on Windows/Proton.
+- [ ] Test ripostes of hero art files in the game, on both builds.
 - [x] Random looks for props, the campfire and item icons (`frida/random_variants.js`).
 - [x] Let every stack of an item have its own icon (`item_icon_mode`: `per_stack`).
-- [ ] Test merging partial stacks with `per_stack`, and dragging on Windows/Proton (fixed 2026-12-27, simulated only).
-- [ ] Test random looks in the game: obstacles and traps, and everything on Windows/Proton.
+- [ ] Test merging partial stacks with `per_stack`.
+- [ ] Test random looks in the game: obstacles and traps on both builds, the campfire on Windows/Proton.
 - [x] Let hero skins bring their own camping skill icons.
-- [ ] Test camping skill icons on Windows/Proton.
+- [x] Test camping skill icons on Windows/Proton.
 - [ ] Let hero skins choose their `act_out_display` and `combat_move_skill` art.
 - [ ] Handle hero skins with animation sets that differ from the base.
 - [x] Port to the Windows/Proton build.
