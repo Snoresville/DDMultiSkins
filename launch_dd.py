@@ -29,6 +29,7 @@ HOOKS = [
     os.path.join(REPO, "frida", "hero_inplace_skins.js"),
     os.path.join(REPO, "frida", "monster_multiskin.js"),
     os.path.join(REPO, "frida", "town_npc_randomizer.js"),
+    os.path.join(REPO, "frida", "random_variants.js"),
     os.path.join(REPO, "frida", "linux_mod_titles.js"),
 ]
 LOG_PATH = os.path.join(REPO, "logs", "launcher.log")
@@ -343,6 +344,40 @@ def discover_hero_art(game_dir):
             if root not in [s[0] for s in found.get(cls, [])]:
                 found.setdefault(cls, []).append(
                     [root, root + "anim/" + os.path.basename(pngs[0]), read_skin_art(set_dir, name)])
+    return found
+
+
+def mod_variants(root):
+    """Random variants in one mod: {"props": {file: [folder, ...]}, "images": {file: [picture, ...]}}.
+
+    props/.../chest/<any name>/chest.png, with or without its own chest.skel and
+    chest.atlas, stands in for props/.../chest/chest.skel. Pictures in a folder called
+    like the campfire or an item icon stand in for that picture.
+    """
+    props, images = {}, {}
+    inside = lambda path: os.path.relpath(path, root).replace(os.sep, "/")
+    for parent, folders, _ in os.walk(os.path.join(root, "props"), followlinks=True):
+        name = os.path.basename(parent)
+        for sub in sorted(folders):
+            if any(os.path.isfile(os.path.join(parent, sub, name + end)) for end in (".png", ".skel")):
+                props.setdefault(inside(parent) + "/" + name + ".skel", []).append(inside(os.path.join(parent, sub)))
+    escaped = glob.escape(root)
+    for folder in [os.path.join(root, "props", "shared", name) for name in ("campfire", "campfire_log")] + \
+            sorted(glob.glob(os.path.join(escaped, "panels", "icons_equip", "*", "*", ""))):
+        found = [inside(p) for p in sorted(glob.glob(os.path.join(glob.escape(folder), "*.png")))]
+        if found:
+            images[inside(folder) + ".png"] = found
+    return {"props": props, "images": images}
+
+
+def discover_variants(game_dir):
+    """Random variants of every installed mod. The hook skips those of disabled mods."""
+    found = {"props": {}, "images": {}}
+    for root in mod_roots(game_dir):
+        for kind, files in mod_variants(root).items():
+            for key, paths in files.items():
+                known = found[kind].setdefault(key, [])
+                known += [p for p in paths if p not in known]
     return found
 
 
@@ -787,6 +822,7 @@ def run_proton_with_gadget(game, game_dir, settings, args):
                 try:
                     script.post({"type": "skins", "payload": discover_monster_skins(game_dir)})
                     script.post({"type": "hero_skins", "payload": discover_hero_art(game_dir)})
+                    script.post({"type": "variants", "payload": discover_variants(game_dir)})
                     script.post({"type": "town_npcs", "payload": {
                         "variants": discover_town_npc_variants()[0],
                         "paths": discover_town_npc_variants()[1],
@@ -834,6 +870,9 @@ def run(args, settings, game, game_dir):
         print(f"[launcher] discovered monster skins for {len(skins)} classes", flush=True)
         hero_art = discover_hero_art(game_dir)
         print(f"[launcher] hero skins with their own art file: {sum(map(len, hero_art.values()))}", flush=True)
+        variants = discover_variants(game_dir)
+        print(f"[launcher] random variants for {len(variants['props'])} props and "
+              f"{len(variants['images'])} pictures", flush=True)
         npc_variants, npc_paths = discover_town_npc_variants()
         print(f"[launcher] town NPC variants: {npc_variants}; mode={settings.get('town_npc_reroll_mode')}", flush=True)
         for path in HOOKS + ([args.probe] if args.probe else []):
@@ -844,6 +883,7 @@ def run(args, settings, game, game_dir):
             try:
                 script.post({"type": "skins", "payload": skins})
                 script.post({"type": "hero_skins", "payload": hero_art})
+                script.post({"type": "variants", "payload": variants})
                 script.post({"type": "town_npcs", "payload": {
                     "variants": npc_variants,
                     "paths": npc_paths,

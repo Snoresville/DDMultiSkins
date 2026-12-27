@@ -450,14 +450,16 @@ if (enabled("panel")) Interceptor.attach(T.fn("SpineOverrideAtlasTextures"), { /
       if (inSetColour > 0) return; // the actor's own sprite, handled above
       const sprite = T.arg(this, args, 0);
       const pathArg = T.arg(this, args, 1);
+      const file = text(pathArg, 512) || "";
+      if (!file.startsWith("heroes/")) return; // monsters and props
       const skey = sprite.toString();
       if (!panelSeen[skey]) {
         panelSeen[skey] = true;
-        dbg({ m: "atlas", sprite: skey, path: text(pathArg, 512), count: stateCount(sprite).count });
+        dbg({ m: "atlas", sprite: skey, path: file, count: stateCount(sprite).count });
       }
       const { count } = stateCount(sprite);
       if (count > PANEL_MAX_STATES) return;
-      const path = text(pathArg, 512) || "";
+      const path = file;
       const m = /^heroes\/([^\/]+)\/([^\/]+)\//.exec(path);
       if (!m) return;
       const clsName = m[1];

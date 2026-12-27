@@ -65,6 +65,7 @@ class Checker:
         self.skins = []     # (kind, class, folder, summary)
         self.classes = {}   # (kind, class) -> what the mod replaces for the whole class
         self.towns = []
+        self.variants = []  # (file it stands in for, [variant, ...])
         self.used = []      # files the launcher or the game takes from the mod's skins
 
     def error(self, path, message):
@@ -299,6 +300,47 @@ class Checker:
                 elif any(have):
                     self.error(os.path.join(folder, sub), f"not used: needs both {npc}.character.png and {npc}.dd.character.png")
 
+    def check_variants(self):
+        """Random looks for props, the campfire and item icons."""
+        found = launcher.mod_variants(self.mod)
+        roots = self.own + self.game + self.others
+        for key, folders in found["props"].items():
+            name = os.path.basename(key)[:-5]
+            original = next((p for p in (os.path.join(r, key) for r in roots) if os.path.isfile(p)), None)
+            if not original:
+                self.warn(os.path.join(self.mod, os.path.dirname(key)), f"no {name}.skel to stand in for, in the game or an installed mod")
+            size = launcher._atlas_size(original[:-5] + ".atlas") if original else None
+            for folder in (os.path.join(self.mod, f) for f in folders):
+                self.check_sprites(folder, "props", name, "")
+                picture = os.path.join(folder, name + ".png")
+                have = launcher._png_size(picture)
+                own = os.path.isfile(picture[:-4] + ".skel") and os.path.isfile(picture[:-4] + ".atlas")
+                size_of = launcher._atlas_size(picture[:-4] + ".atlas") if own else size
+                if have and size_of and not launcher._fits(have, size_of):
+                    self.warn(picture, "will look stretched, .png and .atlas do not match (export them together)" if own else
+                              "will look stretched, needs its own .atlas and .skel")
+                self.used += [os.path.join(folder, f) for f in files(folder) if f.endswith((".png", ".skel", ".atlas"))]
+            self.variants.append((key, [os.path.basename(f) for f in folders]))
+        for key, pictures in found["images"].items():
+            original = next((p for p in (os.path.join(r, key) for r in roots) if os.path.isfile(p)), None)
+            size = launcher._png_size(original) if original else None
+            if not original:
+                self.warn(os.path.join(self.mod, key[:-4]), "no picture of that name to stand in for, in the game or an installed mod")
+            for path in (os.path.join(self.mod, p) for p in pictures):
+                have = launcher._png_size(path)
+                if have is None:
+                    self.error(path, "not a PNG picture")
+                elif size and not launcher._fits(have, size):
+                    self.warn(path, f"another shape than the original ({have[0]}x{have[1]}, not {size[0]}x{size[1]}), it may look stretched")
+                self.used.append(path)
+            self.variants.append((key, [os.path.basename(p) for p in pictures]))
+        # Folders that were probably meant to be variants.
+        for kind in ("curios", "obstacles", "traps"):
+            for folder in sorted(glob.glob(os.path.join(glob.escape(self.mod), "props", "shared", kind, "*", "*", ""))):
+                name = os.path.basename(os.path.dirname(os.path.dirname(folder)))
+                if files(folder, ".png") and not any(os.path.isfile(os.path.join(folder, name + e)) for e in (".png", ".skel")):
+                    self.warn(folder, f"not used, the files must be called {name}.png, {name}.skel and {name}.atlas")
+
     def check_modfiles(self):
         path = os.path.join(self.mod, "modfiles.txt")
         if not os.path.isfile(path):
@@ -326,6 +368,7 @@ class Checker:
                         if name not in PARTS and os.path.isdir(os.path.join(folder, name)):
                             self.check_skin(root, kind, cls, name)
         self.check_towns()
+        self.check_variants()
         self.check_modfiles()
         self.problems.sort(key=lambda p: (p[0] != "ERROR", p[1]))
         return self
@@ -352,8 +395,12 @@ def report(c):
             print(f"  {kind}/{cls}: {', '.join(found)}")
     if c.towns:
         print("\nTown characters\n  " + "\n  ".join(c.towns))
-    if not c.skins and not c.towns:
-        print("\nNothing for the launcher: no skins or town characters.")
+    if c.variants:
+        print("\nRandom looks")
+        for key, names in c.variants:
+            print(f"  {key}: {some(names)}")
+    if not c.skins and not c.towns and not c.variants:
+        print("\nNothing for the launcher: no skins, town characters or random looks.")
     for level, title in (("ERROR", "Errors: these do not work"), ("WARNING", "Warnings: check these")):
         rows = [p for p in c.problems if p[0] == level]
         if rows:

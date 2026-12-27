@@ -138,12 +138,15 @@ class FakeGame:
     def post_hero_art(self, skins):
         self._post("hero_skins", skins, "heroArtSkins")
 
+    def post_variants(self, variants):
+        self._post("variants", variants, "variants")
+
     def _post(self, kind, skins, answer):
         """Send the skins like the launcher does, and wait until the hook has them."""
         self.scripts[-1].post({"type": kind, "payload": skins})
         deadline = time.time() + 5
         while not any(isinstance(m.get("payload"), dict) and m["payload"].get("m") == answer and
-                      m["payload"].get("counts") for m in self.messages):
+                      m["payload"].get("counts", True) for m in self.messages):
             if time.time() > deadline:
                 raise RuntimeError("the hook did not receive the skins")
             time.sleep(0.02)

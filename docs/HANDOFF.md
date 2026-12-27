@@ -291,3 +291,13 @@ See `docs/ROADMAP.md`. Also decide whether to delete the superseded `stage1_appe
 The hooks used to read 512 bytes for every file name. A name in front of unreadable memory failed, and the file was silently left out: an effect, icon or guild header that did not follow the skin, at random and rarely (about 1 in 250 simulated runs). `text` in `targets.js` now stops at the end of the string. The tests hand over such names on purpose.
 
 The simulated `Darkest.exe` also needs a read-only first page, as in the game. Without it the page sometimes merged with the memory before it and the hooks did not find the image.
+
+### Random looks for props, campfire and item icons (2026-12-27)
+
+`frida/random_variants.js`; only simulated so far. The game asks for a file and gets another path, so no loaded resource is swapped.
+
+- `Prop::SetPropTypeData` loads the prop type's file (`PropType+0x288`) and builds a sprite (`Prop+0x28`) for that one prop, so props of a kind can differ. A variant with its own skeleton replaces the path given to `new_SpineData_FromFile`. A picture alone is applied to the finished sprite with `OverrideAtlasTextures`, like a skin.
+- `Area::Enter` builds an area's props anew on every visit. Looks are remembered by area, file and order within the area. If an earlier prop of the same kind is gone on a later visit, the ones after it can change.
+- `Panel_DungeonView` loads both campfire pictures when a raid screen is made. That is also where looks of other areas are forgotten.
+- `UI::CampaignAssets::Instance::LoadItems` loads `panels/icons_equip/<type>/inv_<type>+<id>.png` for all items. The pick is kept until it runs again.
+- On Windows, `SetPropTypeData` was found by its use of `PropType+0x288` next to `LoadSpineData`, and `Area::Enter` as the function that calls `CreateProp` three times and is called once.

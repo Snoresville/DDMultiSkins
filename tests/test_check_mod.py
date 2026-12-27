@@ -183,6 +183,39 @@ with tempfile.TemporaryDirectory() as steam:
             png(f"{bad}/campaign/town/provision/inn/provision{end}.character.png")
     mistake("WARNING", "campaign/town/provision/inn", "the launcher only uses town character variants from its own mod/ folder", town)
 
+    # ---- random looks
+    CHEST, RING = "props/shared/curios/chest", "panels/icons_equip/trinket/inv_trinket+ring"
+
+    def prop(folder, parts, size=(200, 100)):
+        for part in parts:
+            path = f"{folder}/chest.{part}"
+            if part == "png":
+                png(path, size)
+            else:
+                write(path, b"body" if part == "skel" else "\nchest.png\nsize: 200,100\nbody\n  rotate: false\n")
+    prop(f"{game_dir}/{CHEST}", ("skel", "atlas", "png"))
+    png(f"{game_dir}/{RING}.png", (72, 144))
+    prop(f"{good}/{CHEST}/gold", ("skel", "atlas", "png"))
+    prop(f"{good}/{CHEST}/old", ("png",))
+    png(f"{good}/{RING}/shiny.png", (72, 144))
+    result = check_mod.Checker(good, game_dir).run()
+    check("good random looks are listed without problems", [result.variants, result.problems],
+          [[(CHEST + "/chest.skel", ["gold", "old"]), (RING + ".png", ["shiny.png"])], []])
+    mistake("ERROR", CHEST + "/bad", ".skel without its .atlas, cannot be loaded: chest", lambda bad: prop(f"{bad}/{CHEST}/bad", ("skel", "png")))
+    mistake("WARNING", CHEST + "/bad/chest.png", "will look stretched, needs its own .atlas and .skel",
+            lambda bad: prop(f"{bad}/{CHEST}/bad", ("png",), (100, 200)))
+    mistake("WARNING", CHEST + "/bad/chest.png", "will look stretched, .png and .atlas do not match (export them together)",
+            lambda bad: prop(f"{bad}/{CHEST}/bad", ("skel", "atlas", "png"), (100, 200)))
+    mistake("WARNING", CHEST + "/bad", "not used, the files must be called chest.png, chest.skel and chest.atlas",
+            lambda bad: png(f"{bad}/{CHEST}/bad/box.png"))
+    mistake("WARNING", "props/shared/curios/chst", "no chst.skel to stand in for, in the game or an installed mod",
+            lambda bad: png(f"{bad}/props/shared/curios/chst/gold/chst.png"))
+    mistake("WARNING", RING + "/a.png", "another shape than the original (200x100, not 72x144), it may look stretched",
+            lambda bad: png(f"{bad}/{RING}/a.png"))
+    mistake("ERROR", RING + "/a.png", "not a PNG picture", lambda bad: write(f"{bad}/{RING}/a.png", b"JFIF"))
+    mistake("WARNING", "panels/icons_equip/trinket/inv_trinket+rng", "no picture of that name to stand in for, in the game or an installed mod",
+            lambda bad: png(f"{bad}/panels/icons_equip/trinket/inv_trinket+rng/a.png"))
+
     # ---- the command
     code, text = run("--llm", steam + "/bad0")
     check("errors give exit code 1 and one line each", [code, text.splitlines()],

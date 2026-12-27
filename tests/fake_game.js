@@ -26,6 +26,7 @@ const resources = {};          // path -> { ptr, index }
 const loadedWithTextures = {}; // path -> third argument of its first load
 const classes = {}, baseLists = {}, actors = {};
 let lastTexture = null, stance = null, lastAttack = null;
+const overrides = {}; // sprite -> last texture folder
 let skills = [], lastSkill = null, commonFx = [], iconHandles = [];
 let table, resourceCount = 0, createSkeleton, createState;
 
@@ -224,9 +225,18 @@ rpc.exports = {
     }, "pointer", ["pointer", "pointer", "int", "pointer"]);
     replace("TexLoad", (out, path) => writeHandle(out, lastTexture = path.readUtf8String()), "pointer", ["pointer", "pointer", "int"]);
     replace("SetColour", (actor, i) => { actor.add(COLOUR).writeS32(i); }, "void", ["pointer", "int"]);
-    replace("SpineOverrideAtlasTextures", () => {}, "void", ["pointer", "pointer"]);
+    replace("SpineOverrideAtlasTextures", (sprite, folder) => { overrides[sprite] = folder.readUtf8String(); }, "void", ["pointer", "pointer"]);
     replace("SpineSetAnimation", () => 1, "uint8", ["pointer", "pointer", "int", "int"]);
     replace("MonsterSetMonsterClass", () => {}, "void", ["pointer", "pointer"]);
+    // Loads the prop type's file for this one prop and builds its sprite from it.
+    replace("PropSetType", (prop, type) => {
+      const handle = zero(HANDLE);
+      call(F.LoadSpineData, "pointer", ["pointer", "pointer", "int", "pointer"], handle, type.add(field("PropType.graphics")), 1, ptr(0));
+      const sprite = fillSprite(zero(0xd8), [{ index: handle.readS32(), res: behind(handle.readS32()) }]);
+      prop.add(field("Prop.sprite")).writePointer(sprite);
+    }, "void", ["pointer", "pointer"]);
+    replace("AreaEnter", () => {}, "void", ["pointer", "pointer", "uint"]);
+    replace("LoadItemIcons", () => {}, "void", ["pointer", "int"]);
     // Rebuilds the class's path lists from scratch, as on every raid load.
     replace("CollectRaidAssets", (cls) => {
       const name = Object.keys(classes).find((k) => classes[k].equals(cls));
@@ -367,6 +377,25 @@ rpc.exports = {
       if (h.add(8).readPointer().isNull()) h.add(8).writePointer(behind(h.readS32()));
       return pathOf(h.add(8).readPointer());
     });
+  },
+
+  // ---- props and pictures
+  removeFiles(paths) { for (const p of paths) delete files[p]; },
+  // Enters an area that has these props: [skeleton, texture folder or null] for each.
+  enterArea(name, propFiles) {
+    const area = actors["area " + name] = actors["area " + name] || zero(0x40);
+    call(F.AreaEnter, "void", ["pointer", "pointer", "uint"], area, ptr(0), 0);
+    return propFiles.map((path) => {
+      const prop = zero(0x200), type = zero(0x500);
+      type.add(field("PropType.graphics")).writeUtf8String(path);
+      call(F.PropSetType, "void", ["pointer", "pointer"], prop, type);
+      const sprite = prop.add(field("Prop.sprite")).readPointer();
+      return [look(sprite)[0], overrides[sprite] || null];
+    });
+  },
+  loadItemIcons(paths) {
+    call(F.LoadItemIcons, "void", ["pointer", "int"], ptr(0), 0);
+    return paths.map((p) => this.loadPicture(p));
   },
 
   // ---- monsters and skills

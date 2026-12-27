@@ -16,6 +16,7 @@ In shipped DD1:
 - Heroes can provide their own `animations`, `fx`, `guild_header.png`, `skill icons`, and `equipment icons`, in addition to their skins and portrait.
 - Monsters can now procure a random skin, which may come with their own `animations`, `fx` and [art file](#monster-art-files).
 - Town NPCs and the provision NPC can use variant character art, re-rolled on building entry by default (`settings.json` also offers once per visit or on every activation).
+- Curios, obstacles, traps, the campfire and item icons can have several looks, see [Random looks for props and items](#random-looks-for-props-and-items).
 
 ### Legacy Skin Support
 Certain files in said features are able to fall back to the original path as needed, such as using the base game's animations or guild headers.
@@ -45,14 +46,32 @@ riposte_skill: .id "smite" .anim "attack_axe" .fx "axe"
 - `mod/heroes/crusader/xelsword_futa_crusader_I/crusader.art.darkest` is a working example: Smite plays the healing animation. Its riposte line needs a mod that gives the crusader a riposte.
 - Moving, acting out while afflicted, icons and tooltips are not read from this file. Icons already follow the skin by file name.
 
+### Random looks for props and items
+Put variants in a folder with the name of the original. If an enabled mod has any, one is picked at random and the original is not used.
+
+```
+props/shared/curios/chest/<any name>/chest.png        with or without chest.skel and chest.atlas
+props/shared/obstacles/rubble/<any name>/rubble.png
+props/shared/traps/spikes/<any name>/spikes.png
+props/shared/campfire/<any name>.png
+props/shared/campfire_log/<any name>.png
+panels/icons_equip/trinket/inv_trinket+ring/<any name>.png
+```
+
+- **Curios, obstacles and traps:** each one gets its own look and keeps it until the raid ends or the save is reloaded. With only a picture, the original skeleton is used, so the picture must keep the original layout. Other folders in `props/`, such as doors, work the same way.
+- **Campfire and log:** picked separately, when a raid starts.
+- **Item icons:** picked when the game loads the icons. Every copy of an item shows the same one.
+- Variants of all enabled mods are mixed.
+
 ## How the prototype works
 
-Four Frida hooks against the game process:
+Five Frida hooks against the game process:
 
 1. `frida/hero_inplace_skins.js` - at `Actor::SetColourVariation` (which covers asset load, save restore and every palette click), rebuild each existing `SpineSprite` state slot in place: if the selected skin ships `<skin>/anim/<same basename>.skel`, swap in that SpineData with a fresh skeleton/animation state; otherwise restore the base SpineData. No states are added, removed or reordered, so the game's own active-state bookkeeping stays valid. The character-panel preview sprite is handled the same way at `SpineSprite::OverrideAtlasTextures` (on Linux the base root-bone scale is also copied over once). Each hero's own effects sprite is given its skin's `fx/` just before an animation plays. Skill icons, equipment icons and the guild header are swapped for the whole class.
 2. `frida/monster_multiskin.js` - at `Monster::SetMonsterClass`, append mod skin roots to the monster class's (normally empty) skin list, pick a random skin for the instance, rebuild that skin's SpineData states in place at spawn, and give that monster's own effects sprite the skin's `fx/`. At `Battle::Actor_DoSkill`, write the acting monster's own art file values into the skill, or put the originals back.
 3. `frida/town_npc_randomizer.js` - swaps building and provision NPC character textures to a randomly chosen variant folder on entry.
 4. `frida/linux_mod_titles.js` - Linux only: gives mods in the game's `mods/` folder their titles back. The Linux game never stores the title from `project.xml`, so without this they are nameless in the mod list and cannot be told apart. Workshop mods are not affected.
+5. `frida/random_variants.js` - when the game asks for a prop, a campfire picture or an item icon, hands it a randomly chosen variant's file instead.
 
 Addresses, struct offsets and calling conventions for each build live in `frida/targets.json`, with shared helpers in `frida/targets.js`.
 
@@ -70,7 +89,7 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
 - `check_mod.py` - checks a mod folder, see [Checking a mod](#checking-a-mod).
 - `settings.json` - options, see [Settings](#settings).
 - `mod/` - the prototype mod (`ZZPrototype`), to be symlinked into the game's `mods/` folder. Contains extra crusader skins, monster skins and town NPC art.
-- `frida/hero_inplace_skins.js`, `frida/monster_multiskin.js`, `frida/town_npc_randomizer.js`, `frida/linux_mod_titles.js` - the active hooks.
+- `frida/hero_inplace_skins.js`, `frida/monster_multiskin.js`, `frida/town_npc_randomizer.js`, `frida/random_variants.js`, `frida/linux_mod_titles.js` - the active hooks.
 - `frida/targets.json`, `frida/targets.js` - per-build addresses and offsets, and the helpers that use them.
 - `frida/stage1_append_skel.js`, `frida/prefer_skin_group.js`, `frida/compensate_swap.js` - earlier approaches, kept for reference (not loaded).
 - `tests/` - automated tests, see [Testing](#testing).
@@ -102,6 +121,7 @@ What has been tested in game:
 | Hero art files: replaced animations | Simulated only | Yes |
 | Hero art files: ripostes, animations only the skin has | Simulated only | Not yet |
 | Town and provision NPCs | Yes | Yes |
+| Random looks for props, campfire and item icons | Simulated only | Not yet |
 | Local mod titles | Not needed | Yes |
 
 Running on Windows itself is not supported: the launcher relies on Linux and Proton.
@@ -152,6 +172,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | `test_hero_art.py` | Hero art files: skills, ripostes, new animations and effects, two heroes taking turns |
 | `test_monster_skins.py` | Random skins, their skeletons and effects; disabled mods are skipped |
 | `test_monster_art.py` | Reading art files; each skin's own animations, effects and offsets per skill, and ripostes |
+| `test_random_variants.py` | Random looks: every variant is used, props keep theirs when the party comes back, disabled mods are skipped |
 | `test_check_mod.py` | `check_mod.py`: one mistake of each kind is reported, a good mod is not |
 | `test_skin_warnings.py` | Warnings about pictures that do not fit their `.atlas` |
 | `test_linux_mod_titles.py` | Local mod titles, with the Linux game's own `project.xml` reader |
