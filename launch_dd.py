@@ -52,6 +52,13 @@ OPTION_DOCS = {
             "every_activation": "Re-roll on every town activation (fires very frequently; for testing).",
         },
     },
+    "item_icon_mode": {
+        "default": "same_for_all",
+        "values": {
+            "same_for_all": "Every copy of an item shows the same icon, picked when a save is loaded (default).",
+            "per_stack": "Every stack gets its own icon. Merged stacks take the icon of the one they join. Icons are picked again when a save is loaded.",
+        },
+    },
     "game_path": {
         "default": None,
         "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) loads mod/ content plus the hooks enabled for it in frida/targets.json.",
@@ -370,7 +377,7 @@ def mod_variants(root):
     return {"props": props, "images": images}
 
 
-def discover_variants(game_dir):
+def discover_variants(game_dir, icons="same_for_all"):
     """Random variants of every installed mod. The hook skips those of disabled mods."""
     found = {"props": {}, "images": {}}
     for root in mod_roots(game_dir):
@@ -378,6 +385,7 @@ def discover_variants(game_dir):
             for key, paths in files.items():
                 known = found[kind].setdefault(key, [])
                 known += [p for p in paths if p not in known]
+    found["icons"] = icons
     return found
 
 
@@ -822,7 +830,7 @@ def run_proton_with_gadget(game, game_dir, settings, args):
                 try:
                     script.post({"type": "skins", "payload": discover_monster_skins(game_dir)})
                     script.post({"type": "hero_skins", "payload": discover_hero_art(game_dir)})
-                    script.post({"type": "variants", "payload": discover_variants(game_dir)})
+                    script.post({"type": "variants", "payload": discover_variants(game_dir, settings["item_icon_mode"])})
                     script.post({"type": "town_npcs", "payload": {
                         "variants": discover_town_npc_variants()[0],
                         "paths": discover_town_npc_variants()[1],
@@ -870,7 +878,7 @@ def run(args, settings, game, game_dir):
         print(f"[launcher] discovered monster skins for {len(skins)} classes", flush=True)
         hero_art = discover_hero_art(game_dir)
         print(f"[launcher] hero skins with their own art file: {sum(map(len, hero_art.values()))}", flush=True)
-        variants = discover_variants(game_dir)
+        variants = discover_variants(game_dir, settings["item_icon_mode"])
         print(f"[launcher] random variants for {len(variants['props'])} props and "
               f"{len(variants['images'])} pictures", flush=True)
         npc_variants, npc_paths = discover_town_npc_variants()

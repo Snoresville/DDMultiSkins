@@ -1,11 +1,18 @@
 {
   "town_npc_reroll_mode": "on_building_enter",
+  "item_icon_mode": "same_for_all",
   "_options": {
     "town_npc_reroll_mode": {
       "values": {
         "on_building_enter": "Pick a new variant when entering a building or the provision screen (default).",
         "once_per_visit": "Pick variants once per town visit and keep them for the rest of that visit.",
         "every_activation": "Re-roll on every town activation (fires very frequently; for testing)."
+      }
+    },
+    "item_icon_mode": {
+      "values": {
+        "same_for_all": "Every copy of an item shows the same icon, picked when a save is loaded (default).",
+        "per_stack": "Every stack gets its own icon. Merged stacks take the icon of the one they join. Icons are picked again when a save is loaded."
       }
     },
     "game_path": {

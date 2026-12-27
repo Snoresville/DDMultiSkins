@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as steam:
             os.makedirs(os.path.dirname(f"{game_dir}/mods/{mod}/{path}"), exist_ok=True)
             open(f"{game_dir}/mods/{mod}/{path}", "w").close()
     variants = launcher.discover_variants(game_dir)
+    per_stack = launcher.discover_variants(game_dir, "per_stack")
 OFF = [CURIOS + "chest/off", CURIOS + "urn/off"]
 check("prop variants of all mods are found", variants["props"], {CHEST: [OFF[0], GOLD, OLD, RED], URN: [OFF[1]]})
 check("picture variants of all mods are found", variants["images"],
@@ -79,4 +80,63 @@ with FakeGame() as fake:
     check("remembered looks of a mod that is now disabled are not used",
           as_set(game.enter_area("corridor", [CHEST] * 60)), {(CHEST, None)})
     check("the same for pictures", [game.load_picture(ICON), game.load_picture(FIRE)], [ICON, FIRE])
+
+# ---- item_icon_mode: per_stack
+ALL = set(variants["images"][ICON])
+with FakeGame() as fake:
+    game = fake.game
+    game.add_files([ICON] + FILES["One"] + FILES["Two"])
+    fake.load_hook("random_variants.js")
+    fake.post_variants(per_stack)
+    game.load_items(ICON)
+    draw = lambda name: game.draw_item(name)[0]
+
+    names = [f"stack {i}" for i in range(60)]
+    for name in names:
+        game.make_item(name, 3)
+    looks = {name: draw(name) for name in names}
+    check("stacks of one item have different looks", set(looks.values()), ALL)
+    check("a stack keeps its look", [draw(n) for n in names * 3], list(looks.values()) * 3)
+    check("the game still gets the handle it has to release", all(game.draw_item(n)[1] for n in names))
+
+    one, two = names[0], next(n for n in names if looks[n] != looks[names[0]])
+    game.copy_item(one, "moved")
+    check("a stack that is copied to another place keeps its look", draw("moved"), looks[one])
+    game.assign_item(two, one)
+    check("a stack that is moved over another slot keeps its look", draw(one), looks[two])
+    game.clone_item(two, "picked up")
+    game.assign_item("picked up", one)
+    check("a stack that is picked up and dropped keeps its look", [draw("picked up"), draw(one)], [looks[two]] * 2)
+    for _ in range(12):
+        sold = names.pop()
+        game.sell_back(sold)
+        assert draw("shop") == looks[sold], "sold stack changed its look"
+    check("items found after a sale do not get the sold stack's look",
+          len({(game.add_new_item(), draw("shop"))[1] for _ in range(40)}) > 1)
+    game.make_item("new", 1)
+    game.sell_back("new")
+    check("a stack that is sold back keeps its look, one without a look does not get the last one's",
+          len({(game.sell_back("new"), draw("shop"))[1] for _ in range(40)}) > 1)
+    game.set_amount(two, 8)
+    check("a stack that others are added to keeps its look", draw(two), looks[two])
+
+    game.make_item("plain", 3)
+    game.make_item("tagged", 3)
+    draw("tagged")
+    pointers = range(0x90, 0x98)  # each item has its own empty map
+    changed = [i for i in game.changed_bytes("tagged", "plain") if i not in pointers]
+    check("only the tag's 8 bytes in the item change", [len(changed) > 4, changed[0] >= 0x34, changed[-1] < 0x3c], [True] * 3)
+    check("the game reads and saves the same type as before", game.item_type("tagged"), "supply")
+    game.make_item("empty", 0)
+    draw("empty")
+    check("empty slots are left alone", [i for i in game.changed_bytes("empty", "plain") if i not in pointers], [0])
+
+    game.load_items(ICON)
+    check("a stack keeps its look when the icons are loaded again", [draw(n) for n in names[2:]], [looks[n] for n in names[2:]])
+    game.remove_files(FILES["One"])
+    game.load_items(ICON)
+    check("looks of a mod that is now disabled are not used", {draw(n) for n in names}, {ICON[:-4] + "/c.png"})
+    game.remove_files(FILES["One"] + FILES["Two"])
+    game.load_items(ICON)
+    check("without the mod every stack is original", {draw(n) for n in names}, {ICON})
 finish()

@@ -8,7 +8,7 @@ const PREFERRED = ptr("0x140000000");
 const TEXT = { start: 0x1000, size: 0xc71000 };
 // C runtime functions the Spine code calls, as slots in the import table.
 const IMPORTS = { malloc: "0x140c72f40", calloc: "0x140c72f30", free: "0x140c72f38",
-                  memcpy: "0x140c72be0", memset: "0x140c72bd8",
+                  memcpy: "0x140c72be0", memset: "0x140c72bd8", memmove: "0x140c72bc0", strncpy_s: "0x140c73380",
                   cos: "0x140c73088", sin: "0x140c73080", cosf: "0x140c73028", sinf: "0x140c72fd8" };
 const RESOLVE_HANDLE = "0x14024e780"; // Resource* from a handle, caching it at +8
 const COLOUR = 0xb68;                 // Actor: current colour variation
@@ -19,6 +19,9 @@ const SKILL = { size: 0x5a0, id: 0x8, names: 0x9c, offsets: 0x370, after: 0x380 
 const VTABLES = { heroes: { at: "0x140e8fd90", ripostes: 0x11a0, size: 0x510 },
                   monsters: { at: "0x140e91908", ripostes: 0x11a8, size: 0x500 } };
 
+// Inventory::Item, everything that copies one, and the list of item classes.
+const ITEM = { size: 0x5a8, copy: "0x1403cdf60", assign: "0x1403f5fc0", clone: "0x1405de410", classes: "0x14118e0f8" };
+
 let base, F, G, O;
 const keep = [];               // everything handed to native code must stay alive
 const files = {};              // files that "exist"
@@ -26,6 +29,8 @@ const resources = {};          // path -> { ptr, index }
 const loadedWithTextures = {}; // path -> third argument of its first load
 const classes = {}, baseLists = {}, actors = {};
 let lastTexture = null, stance = null, lastAttack = null;
+let itemIcon = null;    // handle of the only icon in the game
+const items = {};       // name -> Inventory::Item
 const overrides = {}; // sprite -> last texture folder
 let skills = [], lastSkill = null, commonFx = [], iconHandles = [];
 let table, resourceCount = 0, createSkeleton, createState;
@@ -109,6 +114,18 @@ function loadFx(cls) {
   const list = classes[cls].add(field("ActorClass.fxData"));
   list.writePointer(handles);
   list.add(8).writePointer(handles.add(HANDLE * fx.length));
+}
+
+function newItem(amount) {
+  const m = zero(ITEM.size);
+  m.writeS32(amount);
+  m.add(4).writeUtf8String("supply");
+  m.add(0x48).writeUtf8String("torch");
+  const nil = zero(0x28); // the end node of the item's empty std::map of tags
+  for (const i of [0, 8, 16]) nil.add(i).writePointer(nil);
+  nil.add(0x18).writeU16(0x0101);
+  m.add(0x90).writePointer(nil);
+  return m;
 }
 
 // ---- sprites
@@ -201,6 +218,11 @@ rpc.exports = {
     imported("free", () => {}, "void", ["pointer"]);
     imported("memcpy", (d, s, n) => { if (Number(n)) Memory.copy(d, s, Number(n)); return d; },
              "pointer", ["pointer", "pointer", "size_t"]);
+    imported("strncpy_s", (to, size, from) => { to.writeUtf8String(from.readUtf8String()); return 0; },
+             "int", ["pointer", "size_t", "pointer", "size_t"]);
+    at(ITEM.classes).writePointer(zero(16)); // none: an unknown item
+    imported("memmove", (d, s, n) => { if (Number(n)) d.writeByteArray(s.readByteArray(Number(n))); return d; },
+             "pointer", ["pointer", "pointer", "size_t"]);
     imported("memset", (d, v, n) => { if (Number(n)) d.writeByteArray(new Uint8Array(Number(n)).fill(v)); return d; },
              "pointer", ["pointer", "int", "size_t"]);
     for (const [name, type] of [["cos", "double"], ["sin", "double"], ["cosf", "float"], ["sinf", "float"]])
@@ -236,6 +258,14 @@ rpc.exports = {
       prop.add(field("Prop.sprite")).writePointer(sprite);
     }, "void", ["pointer", "pointer"]);
     replace("AreaEnter", () => {}, "void", ["pointer", "pointer", "uint"]);
+    // Hands out the icon's own handle, without looking at the item.
+    replace("ItemGetIcon", (item, out) => { Memory.copy(out, itemIcon, 16); return out; }, "pointer", ["pointer", "pointer"]);
+    // The shop makes a new item for what it gets back.
+    replace("SellBackProvision", (item, amount) => {
+      const made = newItem(amount);
+      call(F.InventoryAddItem, "void", ["pointer", "pointer", "int"], ptr(0), made, 1);
+    }, "void", ["pointer", "int"]);
+    replace("InventoryAddItem", (system, item) => { items.shop = item; }, "void", ["pointer", "pointer", "int"]);
     replace("LoadItemIcons", () => {}, "void", ["pointer", "int"]);
     // Rebuilds the class's path lists from scratch, as on every raid load.
     replace("CollectRaidAssets", (cls) => {
@@ -396,6 +426,35 @@ rpc.exports = {
   loadItemIcons(paths) {
     call(F.LoadItemIcons, "void", ["pointer", "int"], ptr(0), 0);
     return paths.map((p) => this.loadPicture(p));
+  },
+
+  // ---- items
+  loadItems(icon) {
+    call(F.LoadItemIcons, "void", ["pointer", "int"], ptr(0), 0);
+    itemIcon = zero(16);
+    call(F.TexLoad, "pointer", ["pointer", "pointer", "int"], itemIcon, lastString(icon), 0);
+  },
+  makeItem(name, amount) { items[name] = newItem(amount); },
+  // The game's own functions for moving items: copy constructor, assignment, and the
+  // constructor for picking up and dropping, which builds a new item from the fields.
+  copyItem(from, to) { call(ITEM.copy, "pointer", ["pointer", "pointer"], items[to] = zero(ITEM.size), items[from]); },
+  assignItem(from, to) { call(ITEM.assign, "pointer", ["pointer", "pointer"], items[to], items[from]); },
+  cloneItem(from, to) { call(ITEM.clone, "pointer", ["pointer", "pointer"], items[to] = zero(ITEM.size), items[from]); },
+  sellBack(name) { call(F.SellBackProvision, "void", ["pointer", "int"], items[name], 1); },
+  // Loot or a purchase: the same function, without a sale.
+  addNewItem() { call(F.InventoryAddItem, "void", ["pointer", "pointer", "int"], ptr(0), newItem(1), 1); },
+  setAmount(name, amount) { items[name].writeS32(amount); },
+  drawItem(name) {
+    const out = zero(16);
+    call(F.ItemGetIcon, "pointer", ["pointer", "pointer"], items[name], out);
+    const res = out.add(8).readPointer();
+    return [pathOf(res.isNull() ? behind(out.readS32()) : res), out.readS32() === itemIcon.readS32()];
+  },
+  // What the game reads and saves of the field the tag hides in, and everything that changed.
+  itemType(name) { return items[name].add(field("Item.type")).readUtf8String(); },
+  changedBytes(name, other) {
+    const a = new Uint8Array(items[name].readByteArray(ITEM.size)), b = new Uint8Array(items[other].readByteArray(ITEM.size));
+    return [...a.keys()].filter((i) => a[i] !== b[i]);
   },
 
   // ---- monsters and skills

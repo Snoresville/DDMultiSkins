@@ -11,7 +11,9 @@
 - [x] Let hero skins ship their own art file (`frida/skin_art.js`).
 - [ ] Test hero art files on Windows/Proton, and ripostes in the game on both builds.
 - [x] Random looks for props, the campfire and item icons (`frida/random_variants.js`).
-- [ ] Test random looks in the game: obstacles, traps, the campfire and item icons, and everything on Windows/Proton.
+- [x] Let every stack of an item have its own icon (`item_icon_mode`: `per_stack`).
+- [ ] Test merging partial stacks with `per_stack`, and make it cover dragging on Windows (`GetIconTexture(Item const*)` is inlined there).
+- [ ] Test random looks in the game: obstacles, traps and the campfire, and everything on Windows/Proton.
 - [ ] Let hero skins choose their `act_out_display` and `combat_move_skill` art.
 - [ ] Handle hero skins with animation sets that differ from the base.
 - [x] Port to the Windows/Proton build.

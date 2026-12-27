@@ -4,12 +4,14 @@
 //   props:  "props/.../chest/chest.skel" -> [folder, ...], each holding a chest.png,
 //           with or without its own chest.skel and chest.atlas
 //   images: "panels/icons_equip/trinket/inv_trinket+x.png" -> [picture, ...]
+//   icons:  "same_for_all" or "per_stack"
 // When the game asks for one of these files it is given a variant instead.
 const spine = makeSpine();
 const Override = new NativeFunction(T.fn("SpineOverrideAtlasTextures"), "void", ["pointer", "pointer"], T.abi);
 let variants = { props: {}, images: {} };
 recv("variants", function (m) {
   variants = m.payload;
+  if (variants.icons === "per_stack") lookPerStack();
   send({ m: "variants", props: Object.keys(variants.props).length, images: Object.keys(variants.images).length });
 });
 let dbgCount = 0;
@@ -73,7 +75,10 @@ Interceptor.attach(T.fn("LoadSpineData"), { // new_SpineData_FromFile(outHandle,
 // ---- campfire and item icons
 let icons = {}; // the picture used for each icon, the same everywhere until they are loaded again
 Interceptor.attach(T.fn("LoadItemIcons"), { // UI::CampaignAssets::Instance::LoadItems(bool)
-  onEnter() { icons = {}; }
+  onEnter() { icons = {}; stackLooks = {}; },
+  onLeave() { // load all looks now, so that a stack does not show another one first
+    if (variants.icons === "per_stack") for (const key in variants.images) if (key.startsWith("panels/")) looksOf(key);
+  }
 });
 Interceptor.attach(T.fn("TexLoad"), { // TextureFactory::CreateTexture(outHandle, path, flags)
   onEnter(args) {
@@ -95,7 +100,88 @@ Interceptor.attach(T.fn("TexLoad"), { // TextureFactory::CreateTexture(outHandle
       }
       this.path = Memory.allocUtf8String(chosen);
       T.setArg(this, args, 1, this.path);
+      if (path.startsWith("panels/")) { this.out = T.arg(this, args, 0); this.key = path; }
     } catch (e) { dbg({ m: "imageErr", err: String(e) }); }
-  }
+  },
+  onLeave() { if (this.out) iconOf[handleId(this.out)] = this.key; }
 });
+
+// ---- a look for every stack of an item
+// The game has no id for a stack: it copies the fields of an Inventory::Item when one is
+// moved. The type, a word like "supply", has room for 64 characters, and every copy takes
+// all of them. A tag in the unused end follows the stack around. Comparing and saving a
+// type stop at the end of the word, so the game never sees the tag and it is not saved.
+// When stacks are merged, the game adds to the one that is already there.
+const MAGIC = 0x534d4444; // "DDMS", followed by a random number
+const iconOf = {};        // handle -> icon it was loaded for
+let stackLooks = {};      // icon -> handles of its looks
+const TexLoad = new NativeFunction(T.fn("TexLoad"), "pointer", ["pointer", "pointer", "int"], T.abi);
+const GetRes = new NativeFunction(T.fn("GetRes"), "pointer", ["pointer", "pointer"], T.abi);
+function handleId(h) { return h.readU32() + ":" + h.add(4).readU32(); }
+function looksOf(key) {
+  if (stackLooks[key]) return stackLooks[key];
+  return stackLooks[key] = variants.images[key].filter(exists).map((path) => {
+    const h = Memory.alloc(16); h.writeByteArray(new Uint8Array(16));
+    TexLoad(h, Memory.allocUtf8String(path), 0);
+    return h;
+  });
+}
+// Where an item keeps its tag, or null when its type is too long to have room.
+function tagOf(item) {
+  const type = item.add(T.off("Item.type"));
+  return type.readUtf8String().length < 0x30 ? type.add(0x30) : null;
+}
+function dressIcon(item, out) {
+  if (item.isNull() || item.readS32() <= 0) return;
+  const key = iconOf[handleId(out)];
+  if (!key) return;
+  const looks = looksOf(key);
+  if (!looks.length) return;
+  const tag = tagOf(item);
+  if (!tag) return;
+  if (tag.readU32() !== MAGIC) {
+    tag.writeU32(MAGIC);
+    tag.add(4).writeU32(Math.floor(Math.random() * 0x100000000));
+    dbg({ m: "stackLook", icon: base(key), look: tag.add(4).readU32() % looks.length });
+  }
+  const res = GetRes(T.g("ResourceManager").readPointer(), looks[tag.add(4).readU32() % looks.length]);
+  // A handle draws the Resource* it remembers at +0x8. The rest stays, so that the game
+  // releases the picture it asked for.
+  if (!res.isNull()) out.add(8).writePointer(res);
+}
+let perStack = false;
+function lookPerStack() {
+  if (perStack) return;
+  perStack = true;
+  const attach = (name, itemArg, outArg) => Interceptor.attach(T.fn(name), {
+    onEnter(args) { this.item = T.arg(this, args, itemArg); this.out = T.arg(this, args, outArg); },
+    onLeave() {
+      try { dressIcon(this.item, this.out); } catch (e) { dbg({ m: "stackErr", err: String(e) }); }
+    }
+  });
+  // The shop makes a new item out of a stack that is sold back: give it the same look.
+  // If the shop still has some, it adds to those.
+  let sold = null;
+  Interceptor.attach(T.fn("SellBackProvision"), { // Inventory::Display::AttemptItemSellBackProvision(Item&, unsigned int)
+    onEnter(args) {
+      try {
+        const tag = tagOf(T.arg(this, args, 0));
+        sold = tag && tag.readU32() === MAGIC ? tag.readByteArray(8) : null;
+      } catch (e) { dbg({ m: "stackErr", err: String(e) }); }
+    },
+    onLeave() { sold = null; }
+  });
+  Interceptor.attach(T.fn("InventoryAddItem"), { // Inventory::System::AddItem(Item&, bool)
+    onEnter(args) {
+      if (!sold) return;
+      try { tagOf(T.arg(this, args, 1)).writeByteArray(sold); } catch (e) { dbg({ m: "stackErr", err: String(e) }); }
+    }
+  });
+  // Inventory::Item::GetIcon() const. MSVC passes `this` before the returned handle.
+  if (T.target === "windows") attach("ItemGetIcon", 0, 1);
+  else {
+    attach("ItemGetIcon", 1, 0);
+    attach("ItemGetIconTexture", 1, 0); // Inventory::Display::GetIconTexture(Item const*): while dragging
+  }
+}
 send({ status: "random_variants armed", target: T.target });

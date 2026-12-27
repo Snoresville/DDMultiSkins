@@ -302,3 +302,15 @@ The simulated `Darkest.exe` also needs a read-only first page, as in the game. W
 - `Panel_DungeonView` loads both campfire pictures when a raid screen is made. That is also where looks of other areas are forgotten.
 - `UI::CampaignAssets::Instance::LoadItems` loads `panels/icons_equip/<type>/inv_<type>+<id>.png` for all items. The pick is kept until it runs again.
 - On Windows, `SetPropTypeData` was found by its use of `PropType+0x288` next to `LoadSpineData`, and `Area::Enter` as the function that calls `CreateProp` three times and is called once.
+
+### An icon per stack (2026-12-27)
+
+`item_icon_mode: per_stack` in `frida/random_variants.js`. An `Inventory::Item` has no id, and moving one builds new items, so its address says nothing.
+
+- A tag (magic, random number) sits at `+0x30` in the 64-byte type text (`Item+0x4`, "supply"), which every copy takes in full. The game compares types by hash or `strncmp` and saves the text up to its first zero, so it never sees the tag.
+- **Failed first:** the end of `previous_trinket_id` in the trinket log. The copy constructor and the assignments copy the log, but `Item(Item const*)`, used to pick up and drop a stack, does so only for trinkets. The user saw stacks change on every move; running that constructor in the frozen Linux game showed the tag gone there and kept in the type.
+- `System::AddToItem` only adds the amount to the stack that is already there, so that one keeps its tag.
+- The provision shop makes a new item from the item class for what is sold back (`AttemptItemSellBackProvision`, then `System::AddItem`), so the hook copies the tag over during that call. If the shop still has some, it adds to those.
+- The tag is written when an item is first drawn, in `Item::GetIcon`. On return, only the `Resource*` at `+0x8` of the returned handle is replaced. The handle itself stays, because the game releases it.
+- `GetIcon` is a member function that returns a struct: on Windows the item comes first and the returned handle second, on Linux the other way round.
+- Confirmed in the game on Linux: stacks with their own look, also in the provision shop and while dragging, and keeping it when bought and sold back. Leaving the provision screen and coming back picks new looks, which the user likes. Not confirmed: merging two partial stacks, and Windows/Proton.

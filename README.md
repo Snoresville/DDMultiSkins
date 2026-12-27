@@ -61,7 +61,9 @@ panels/icons_equip/trinket/inv_trinket+ring/<any name>.png
 - **Curios, obstacles and traps:** each one gets its own look and keeps it until the raid ends or the save is reloaded. With only a picture, the original skeleton is used, so the picture must keep the original layout. Other folders in `props/`, such as doors, work the same way.
 - **Some curios are drawn with another one's files:** `travellers_tent_tutorial` uses `travellers_tent`. The second column of `curios/curio_props.csv` tells which, and `check_mod.py` warns about it.
 - **Campfire and log:** picked separately, when a raid starts.
-- **Item icons:** picked when the game loads the icons. Every copy of an item shows the same one.
+- **Item icons:** set `item_icon_mode` in `settings.json`:
+  - `same_for_all` (default): picked when the game loads the icons. Every copy of an item shows the same one.
+  - `per_stack`: every stack gets its own. A stack keeps it when it is moved or sold back to the provision shop, and stacks that are merged take the one of the stack they join. Icons are picked again when a save is loaded, and for the provision shop on every visit. Lists that only know the kind of item, such as raid rewards, show one icon for all. On Windows/Proton a stack also shows that one while it is dragged.
 - Variants of all enabled mods are mixed.
 
 ## How the prototype works
@@ -123,7 +125,8 @@ What has been tested in game:
 | Hero art files: ripostes, animations only the skin has | Simulated only | Not yet |
 | Town and provision NPCs | Yes | Yes |
 | Random looks for curios | Simulated only | Yes |
-| Random looks for obstacles, traps, the campfire and item icons | Simulated only | Not yet |
+| Random looks for item icons, `per_stack` | Simulated only | Yes |
+| Random looks for obstacles, traps and the campfire | Simulated only | Not yet |
 | Local mod titles | Not needed | Yes |
 
 Running on Windows itself is not supported: the launcher relies on Linux and Proton.
