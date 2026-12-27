@@ -40,6 +40,15 @@ function zero(size) {
 }
 const kindOf = (paths) => (paths[0] || "").includes("heroes/") ? "heroes" : "monsters";
 function string(s) { const m = Memory.allocUtf8String(s); keep.push(m); return m; }
+// A string with nothing readable behind it, so reading past its end fails.
+function lastString(s) {
+  const m = Memory.alloc(2 * Process.pageSize), text = Memory.allocUtf8String(s);
+  const size = unescape(encodeURIComponent(s)).length + 1, at = m.add(Process.pageSize - size);
+  Memory.copy(at, text, size);
+  Memory.protect(m.add(Process.pageSize), Process.pageSize, "---");
+  keep.push(m);
+  return at;
+}
 function callback(fn, ret, args) { const c = new NativeCallback(fn, ret, args, "win64"); keep.push(c); return c; }
 // Replace a function. The NOPs leave Interceptor room to hook it.
 function replace(name, fn, ret, args) {
@@ -95,7 +104,7 @@ const skillNames = (skill) => [...Array(8).keys()].map((i) => skill.add(SKILL.na
 function loadFx(cls) {
   const fx = getPaths(cls, "ActorClass.fx"), handles = zero(HANDLE * fx.length);
   fx.forEach((p, i) => call(F.SpineDataCreate, "pointer", ["pointer", "pointer", "int", "pointer"],
-                            handles.add(i * HANDLE), string(p), 1, ptr(0)));
+                            handles.add(i * HANDLE), lastString(p), 1, ptr(0)));
   const list = classes[cls].add(field("ActorClass.fxData"));
   list.writePointer(handles);
   list.add(8).writePointer(handles.add(HANDLE * fx.length));
@@ -182,6 +191,9 @@ rpc.exports = {
   setup(profile) {
     F = profile.functions; G = profile.globals; O = profile.offsets;
     Memory.protect(base.add(TEXT.start), TEXT.size, "rwx");
+    // Read-only as in the game. Otherwise the page can merge with the memory in front of
+    // it, and the hooks look for the image only at the start of a range.
+    Memory.protect(base, TEXT.start, "r--");
     const imported = (name, fn, ret, args) => at(IMPORTS[name]).writePointer(callback(fn, ret, args));
     imported("malloc", (n) => zero(Number(n)), "pointer", ["size_t"]);
     imported("calloc", (n, size) => zero(Number(n) * Number(size)), "pointer", ["size_t", "size_t"]);
@@ -283,7 +295,7 @@ rpc.exports = {
   },
   loadResource(path) {
     const fn = path.endsWith(".skel") ? F.SpineDataCreate : F.TexLoad;
-    call(fn, "pointer", ["pointer", "pointer", "int", "pointer"], zero(16), string(path), path.includes("/anim/") ? 0 : 1, ptr(0));
+    call(fn, "pointer", ["pointer", "pointer", "int", "pointer"], zero(16), lastString(path), path.includes("/anim/") ? 0 : 1, ptr(0));
   },
   // The raid load: collect the paths, then load the fx into the class's handles.
   loadRaid(cls) {
@@ -300,7 +312,7 @@ rpc.exports = {
   addCommonFx(cls, name) { call(F.AddCommonFx, "void", ["pointer", "pointer"], classes[cls], string(name)); },
   // Which file the game really opens when it asks for this one.
   loadPicture(path) {
-    call(F.TexLoad, "pointer", ["pointer", "pointer", "int"], zero(16), string(path), 0);
+    call(F.TexLoad, "pointer", ["pointer", "pointer", "int"], zero(16), lastString(path), 0);
     return lastTexture;
   },
 

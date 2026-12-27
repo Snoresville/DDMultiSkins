@@ -70,6 +70,12 @@ const T = (function () {
   return { target, base, va, fn, g, off, abi, arg, setArg, fnBySymbol, profile };
 })();
 
+// A C string, or null when there is none. Never reads past its end: a short one can sit
+// right in front of memory that cannot be read, and would look like a missing file name.
+function text(p, max) {
+  try { return !p || p.isNull() ? null : p.readUtf8String().slice(0, max); } catch (e) { return null; }
+}
+
 // Split a resource path into its class and the part below the class folder. Files
 // that come from a mod can carry its root in front, such as mods/<name>/heroes/...
 function splitClassPath(kind, path) {

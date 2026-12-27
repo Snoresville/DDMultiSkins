@@ -3,15 +3,6 @@
 // existing SpineData states in place at spawn - no states are added or removed.
 //
 // Addresses, struct offsets and the calling convention come from targets.js.
-function text(p, max) {
-  try {
-    if (!p || p.isNull()) return null;
-    const a = new Uint8Array(p.readByteArray(max));
-    let s = "";
-    for (let i = 0; i < a.length && a[i] !== 0; i++) s += String.fromCharCode(a[i]);
-    return s;
-  } catch (e) { return null; }
-}
 const native = (name, ret, args) => new NativeFunction(T.fn(name), ret, args, T.abi);
 const SetColour = native("SetColour", "void", ["pointer", "int"]);
 const Load = native("LoadSpineData", "pointer", ["pointer", "pointer", "int", "pointer"]);

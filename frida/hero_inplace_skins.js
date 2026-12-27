@@ -23,15 +23,6 @@
 //   "art"        a skin's own art file, see skin_art.js
 const FEATURES = T.profile.hero_features || [];
 function enabled(name) { return FEATURES.indexOf(name) >= 0; }
-function text(p, max) {
-  try {
-    if (!p || p.isNull()) return null;
-    const a = new Uint8Array(p.readByteArray(max));
-    let s = "";
-    for (let i = 0; i < a.length && a[i] !== 0; i++) s += String.fromCharCode(a[i]);
-    return s;
-  } catch (e) { return null; }
-}
 
 const native = (name, ret, args) => new NativeFunction(T.fn(name), ret, args, T.abi);
 const Load = native("LoadSpineData", "pointer", ["pointer", "pointer", "int", "pointer"]);

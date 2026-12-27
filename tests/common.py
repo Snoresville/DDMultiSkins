@@ -124,7 +124,13 @@ class FakeGame:
         source = launcher.hook_source(path, "windows", self.profile)
         if log_dir:
             source = source.replace(os.path.join(REPO, "logs"), log_dir)
-        self._load(source)
+        self._load(source + '\nsend({ testHookLoaded: true });\n')
+        deadline = time.time() + 5
+        while not any(isinstance(m.get("payload"), dict) and m["payload"].pop("testHookLoaded", None) for m in self.messages):
+            errors = [m.get("description") for m in self.messages if m.get("type") == "error"]
+            if errors or time.time() > deadline:
+                raise RuntimeError(f"{name} did not load: {errors}")
+            time.sleep(0.005)
 
     def post_monster_skins(self, skins):
         self._post("skins", skins, "monsterSkins")

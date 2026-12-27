@@ -13,15 +13,6 @@ function attachNamed(name, cb) {
   if (addr) Interceptor.attach(addr, cb);
   else dbg({ m: "missingTarget", target: name });
 }
-function text(p, max) {
-  try {
-    if (!p || p.isNull()) return null;
-    const a = new Uint8Array(p.readByteArray(max));
-    let s = "";
-    for (let i = 0; i < a.length && a[i] !== 0; i++) s += String.fromCharCode(a[i]);
-    return s;
-  } catch (e) { return null; }
-}
 const TexLoad = T.fn("TexLoad") ? new NativeFunction(T.fn("TexLoad"), "pointer", ["pointer", "pointer", "int"], T.abi) : null;
 const GetRes = T.fn("GetRes") ? new NativeFunction(T.fn("GetRes"), "pointer", ["pointer", "pointer"], T.abi) : null;
 function rm() { const g = T.g("ResourceManager"); return g ? g.readPointer() : ptr(0); }

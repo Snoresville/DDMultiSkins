@@ -285,3 +285,9 @@ See `docs/ROADMAP.md`. Also decide whether to delete the superseded `stage1_appe
 - Classes are built (`CollectRaidAssets`) when a campaign loads, not on every raid. `LoadRaidAssets`/`UnloadRaidAssets` count users, and the last one out empties the class's effect handles and shared effects (`+0x240`), while skills keep what was written into them. So shared effects are added again whenever that list shrank, including the original names. Before this, monsters lost the shared effects of skins from the second raid after loading a save.
 - `OverrideAtlasTextures` asks for `<skin>/anim/<name>.png` for every slot without checking that it exists. For an animation another skin added, `CreateTexture` is redirected to that skin's picture.
 - Two skins can add an effect with the same name; each uses its own file.
+
+### File names read past their end (2026-12-27)
+
+The hooks used to read 512 bytes for every file name. A name in front of unreadable memory failed, and the file was silently left out: an effect, icon or guild header that did not follow the skin, at random and rarely (about 1 in 250 simulated runs). `text` in `targets.js` now stops at the end of the string. The tests hand over such names on purpose.
+
+The simulated `Darkest.exe` also needs a read-only first page, as in the game. Without it the page sometimes merged with the memory before it and the hooks did not find the image.
