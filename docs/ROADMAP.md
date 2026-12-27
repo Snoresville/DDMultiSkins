@@ -22,7 +22,8 @@
 - [x] Port to the Windows/Proton build.
 - [x] Start and hook the game on Windows itself (`windows_test.py`).
 - [ ] Test `launch_dd.py` on Windows itself, then package it as an `.exe` (`docs/WINDOWS.md`).
-- [ ] Tool that moves a mod's replaced class skeletons into its own skins, so that skins made for other skeletons keep working next to it.
+- [x] Let skins keep the skeletons they were drawn for when a mod replaces the class's (`frida/class_skeletons.js`).
+- [ ] Do the same for effects and monsters, and test it on Linux and on Windows itself.
 - [x] Warn about skin pictures that do not fit the atlas they are drawn with.
 - [x] Confirm monster skins in combat on Windows/Proton.
 - [x] Run the shared hooks on the Linux build again.

@@ -20,6 +20,7 @@ In shipped DD1:
 
 ### Legacy Skin Support
 Certain files in said features are able to fall back to the original path as needed, such as using the base game's animations or guild headers.
+If an enabled mod replaces the skeletons of a hero class, skins of other mods that were drawn for the original ones keep those, and the other way round. The launcher compares picture sizes to tell which ones a skin was drawn for. This covers the hero and the character panel, not effects or monsters yet.
 A picture without its own `.skel` and `.atlas` is drawn with the class's, so it must keep the original layout. If it was drawn for another layout, it looks squashed or sideways: ship the matching `.skel` and `.atlas` next to it. The launcher warns about these (see [Skin warnings](#skin-warnings)).
 Older skin packs are still supported, but do not try to mix them with packs that rely on this launcher.
 
@@ -129,6 +130,7 @@ What has been tested in game:
 | Feature | Windows/Proton | Linux native |
 |---|---|---|
 | Hero skeletons, character panel | Yes | Yes |
+| Skins next to a mod that replaces the hero's skeletons | Yes | Not yet |
 | Hero effects and skill icons | Yes | Yes |
 | Monster skins | Yes | Yes |
 | Monster art files: replaced animations, effects and offsets | Simulated only | Yes |
@@ -188,6 +190,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | File | Checks |
 |---|---|
 | `test_hero_skins.py` | Skeletons, panel preview, effects, skill, camping and equipment icons follow the skin and are restored; two heroes of one class keep their own effects |
+| `test_class_skeletons.py` | Skins keep the skeletons they were drawn for when a mod replaces the class's |
 | `test_hero_art.py` | Hero art files: skills, ripostes, new animations and effects, two heroes taking turns |
 | `test_monster_skins.py` | Random skins, their skeletons and effects; disabled mods are skipped |
 | `test_monster_art.py` | Reading art files; each skin's own animations, effects and offsets per skill, and ripostes |

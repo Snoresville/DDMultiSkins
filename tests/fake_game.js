@@ -19,6 +19,9 @@ const SKILL = { size: 0x5a0, id: 0x8, names: 0x9c, offsets: 0x370, after: 0x380 
 const VTABLES = { heroes: { at: "0x140e8fd90", ripostes: 0x11a0, size: 0x510 },
                   monsters: { at: "0x140e91908", ripostes: 0x11a8, size: 0x500 } };
 
+// Looks a file up in all mods, and joins a mod's folder and a path.
+const STORAGE = { find: "0x14024a000", join: "0x14036e2d0" };
+
 // Inventory::Item, everything that copies one, and the list of item classes.
 const ITEM = { size: 0x5a8, copy: "0x1403cdf60", assign: "0x1403f5fc0", clone: "0x1405de410", classes: "0x14118e0f8",
                findIcon: "0x1407e4940" }; // GetIconTexture(type, id, ...), the lookup inside ItemGetIconTexture
@@ -30,6 +33,7 @@ const resources = {};          // path -> { ptr, index }
 const loadedWithTextures = {}; // path -> third argument of its first load
 const classes = {}, baseLists = {}, actors = {};
 let textureLoads = 0, lastTexture = null, stance = null, lastAttack = null;
+let device = null, opened = []; // files the lookup tried
 let itemIcon = null;    // handle of the only icon in the game
 const items = {};       // name -> Inventory::Item
 const overrides = {}; // sprite -> last texture folder
@@ -232,11 +236,26 @@ rpc.exports = {
     const manager = zero(0x1000), storage = zero(64);
     table = zero(ENTRY * 512);
     manager.add(field("ResourceManager.entries")).writePointer(table);
-    storage.add(field("StorageManager.dataDevice")).writePointer(ptr(1));
+    // The device that finds files, with the enabled mods and DLC. Its lookup is the game's own.
+    device = zero(0x200);
+    device.writePointer(zero(0x40));
+    device.readPointer().add(0x20).writePointer(callback((d, path) => {
+      const p = path.readUtf8String();
+      opened.push(p);
+      return files[p] ? 1 : 0;
+    }, "uint", ["pointer", "pointer"]));
+    F.joinPath = STORAGE.join;
+    replace("joinPath", (out, format, root, path) => { out.writeUtf8String(root.readUtf8String() + path.readUtf8String()); return out; },
+            "pointer", ["pointer", "pointer", "pointer", "pointer"]);
+    storage.add(field("StorageManager.dataDevice")).writePointer(device);
     at(G.ResourceManager).writePointer(manager);
     at(G.StorageManager).writePointer(storage);
 
-    replace("FileExistsOnDevice", (m, device, path) => files[path.readUtf8String()] ? 1 : 0,
+    replace("FileExistsOnDevice", (m, device, path) => {
+      const info = zero(0x450);
+      call(STORAGE.find, "void", ["pointer", "pointer", "pointer", "pointer"], m, device, path, info);
+      return info.add(0x440).readU32() ? 1 : 0;
+    },
             "uint8", ["pointer", "pointer", "pointer"]);
     replace("LoadSpineData", (out, path, textures, fn) =>
       call(F.SpineDataCreate, "pointer", ["pointer", "pointer", "int", "pointer"], out, path, textures, fn),
@@ -317,6 +336,18 @@ rpc.exports = {
 
   // ---- building the world
   addFiles(paths) { for (const p of paths) files[p] = true; },
+  // Folders of the enabled mods and DLC, in the order the game asks them.
+  enableMods(folders) {
+    const list = zero(0x210 * Math.max(1, folders.length));
+    folders.forEach((f, i) => list.add(0x210 * i).writeUtf8String(f));
+    device.add(field("StorageDevice.roots")).writePointer(list);
+    device.add(field("StorageDevice.roots") + 8).writePointer(list.add(0x210 * folders.length));
+  },
+  lookUp(path) {
+    opened = [];
+    const found = call(F.FileExistsOnDevice, "uint8", ["pointer", "pointer", "pointer"], at(G.StorageManager).readPointer(), device, string(path));
+    return [found !== 0, opened];
+  },
   makeClass(name, skeletons, fx, skins) {
     classes[name] = zero(0x1800);
     classes[name].add(0x48).writeUtf8String(name);

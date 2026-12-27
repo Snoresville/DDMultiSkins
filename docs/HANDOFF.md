@@ -325,3 +325,14 @@ The simulated `Darkest.exe` also needs a read-only first page, as in the game. W
 - `ShowCamp` first calls `Panel_Banner::SetCurrentHero(Hero*, unsigned int)`, on both builds. The battle screen calls it too, which is harmless. The character panel uses `ShowCampingSkillGrid(vec2, Hero*, HeroClass const*)`; on Windows the `vec2` takes an integer register, so the hero is one argument later.
 - The camp screen and the character panel can show different heroes at the same time, so the icons are swapped back and forth every frame. Each skin's pictures are remembered until the game loads the icons again.
 - The hero's skin is read from `Actor+0xb68`, the same on both builds.
+
+### Skins next to a mod that replaces class skeletons (2026-12-27)
+
+A mod that ships `heroes/<class>/anim/*.skel` changes them for every skin, so skins drawn for the original ones look scrambled. `frida/class_skeletons.js` gives each skin the file it was drawn for. Confirmed by the user on Windows/Proton with the vestal, SnoresLewds (new skeletons) and LustiestLair (original ones) enabled together: `ll_vestal_B`, `C` and `D` took the game's 12 skeletons each, on the hero and in the panel, and the log has no errors.
+
+- **Paths starting with `>`** skip all mods and DLC and are read from the game's folder without the `>`: `StorageManager::IO_GetFileInfo` (`0xa61ae0`, Windows `0x14024a000`). `>` + a mod's folder + path reads that one mod's file. Resources are kept by path, so both versions can be loaded at once.
+- **Enabled mods and DLC features**, in lookup order: a vector at `StorageDevice+0x8` with elements of `0x210` bytes, folder text first. The same on both builds. A mod with a file list also has a `StorageDeviceArchive*` at `+0x200`.
+- The mod that holds a skin's picture is the first folder with it, as for the game. If that mod has the class's skeleton, it is used. Otherwise the launcher's `discover_skeleton_sources` says whose map fits most of the skin's pictures. On 128 installed skins this was clear: 12 to 15 of all pictures fit the right map, 0 to 5 the others.
+- A skin is left alone when nothing fits, and when the right file is the one the game uses anyway.
+- File names in a resource list are cut at 255 characters (`0x1403811f0`).
+- Not covered: effects, monsters, and art files or skills of the replacing mod that name animations the original skeletons do not have.

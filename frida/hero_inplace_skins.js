@@ -40,6 +40,7 @@ recv("hero_skins", function (m) {
   dbg({ m: "heroArtSkins", counts });
 });
 const skinArt = enabled("art") ? makeSkinArt("heroes", spine, () => artSkins, (o) => dbg(o)) : null;
+const classSkeleton = makeClassSkeletons("heroes", fileExists, (o) => dbg(o));
 function rm() { return T.g("ResourceManager").readPointer(); }
 
 const PANEL_MAX_STATES = 6;
@@ -322,7 +323,7 @@ function dropSlot(sprite, slot) {
   }
 }
 // Queue a rebuild for every slot of an actor sprite whose base skeleton has a
-// matching file in the selected skin. Slots previously rebuilt go back to base
+// matching file in the selected skin, or that another mod replaced (class_skeletons.js). Slots previously rebuilt go back to base
 // when the selected skin has no file for them.
 function queueActor(cls, sprite, index) {
   const root = skinRootAt(cls, index);
@@ -336,6 +337,8 @@ function queueActor(cls, sprite, index) {
     if (animRoot) {
       const skinPath = animRoot + basename;
       if (fileExists(skinPath)) { queue(sprite, i, skinPath, false); continue; }
+      const right = classSkeleton(base, normRoot(root));
+      if (right) { queue(sprite, i, right, false); continue; }
     }
     queueRestore(sprite, i);
   }
@@ -535,7 +538,8 @@ if (enabled("panel")) Interceptor.attach(T.fn("SpineOverrideAtlasTextures"), { /
       const animRoot = root + "/anim/";
       const idle = animRoot + clsName + ".sprite.idle.skel";
       const exists = fileExists(idle);
-      if (exists) queue(sprite, 0, idle, true);
+      const right = exists ? idle : classSkeleton("heroes/" + clsName + "/anim/" + clsName + ".sprite.idle.skel", root);
+      if (right) queue(sprite, 0, right, true);
       else queueRestore(sprite, 0);
       const applied = flushPending(sprite);
       const n = (panelTries[skey] = (panelTries[skey] || 0) + 1);
