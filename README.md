@@ -74,7 +74,7 @@ panels/icons_equip/trinket/inv_trinket+ring/<any name>.png
 - **Campfire and log:** picked separately, when a raid starts.
 - **Item icons:** set `item_icon_mode` in `settings.json`:
   - `same_for_all` (default): picked when the game loads the icons. Every copy of an item shows the same one.
-  - `per_stack`: every stack gets its own. A stack keeps it when it is moved or sold back to the provision shop, and stacks that are merged take the one of the stack they join. Icons are picked again when a save is loaded, and for the provision shop on every visit. Lists that only know the kind of item, such as raid rewards, show one icon for all. On Windows/Proton a stack also shows that one while it is dragged.
+  - `per_stack`: every stack gets its own. A stack keeps it when it is moved or sold back to the provision shop, and stacks that are merged take the one of the stack they join. Icons are picked again when a save is loaded, and for the provision shop on every visit. Lists that only know the kind of item, such as raid rewards, show one icon for all.
 - Variants of all enabled mods are mixed.
 
 ## How the prototype works
@@ -196,7 +196,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 
 The hero and monster tests load the unmodified hooks on top of the real `Darkest.exe` code in a helper process, with files, graphics and Steam faked. The title test starts the Linux game frozen and never lets it run. No test opens the game or touches a save, so it can stay open.
 
-They need the mapped build of `Darkest.exe` or `darkest.bin.x86_64`, from the Steam library or a copy in the git-ignored `source/windows/` or `source/linux/`. A test without its executable is reported as skipped. They cannot tell whether something *looks* right, and the hero and monster hooks are only tested against the Windows build, so changes still need a run in the game.
+They need the mapped build of `Darkest.exe` or `darkest.bin.x86_64`, from the Steam library or a copy in the git-ignored `source/windows/` or `source/linux/` (the Linux one with its `lib64/` folder). Steam removes the Linux files when the game is switched to Proton. A test without its executable is reported as skipped. They cannot tell whether something *looks* right, and the hero and monster hooks are only tested against the Windows build, so changes still need a run in the game.
 
 ### In the game
 

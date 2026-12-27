@@ -112,6 +112,7 @@
       "BannerSetCurrentHero": "0x14071e8a0",
       "ShowCampingSkillGrid": "0x1407fc6a0",
       "ItemGetIcon": "0x1405de740",
+      "ItemGetIconTexture": "0x1407e47e0",
       "SellBackProvision": "0x1407ebcf0",
       "InventoryAddItem": "0x1405dfb00",
       "BattleApplyResult": "0x1405bc130",

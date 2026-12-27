@@ -179,9 +179,9 @@ function lookPerStack() {
   });
   // Inventory::Item::GetIcon() const. MSVC passes `this` before the returned handle.
   if (T.target === "windows") attach("ItemGetIcon", 0, 1);
-  else {
-    attach("ItemGetIcon", 1, 0);
-    attach("ItemGetIconTexture", 1, 0); // Inventory::Display::GetIconTexture(Item const*): while dragging
-  }
+  else attach("ItemGetIcon", 1, 0);
+  // Inventory::Display::GetIconTexture(Item const*): while dragging. It has no `this`, so
+  // the returned handle comes first on both builds.
+  attach("ItemGetIconTexture", 1, 0);
 }
 send({ status: "random_variants armed", target: T.target });

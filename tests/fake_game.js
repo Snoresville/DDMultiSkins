@@ -20,7 +20,8 @@ const VTABLES = { heroes: { at: "0x140e8fd90", ripostes: 0x11a0, size: 0x510 },
                   monsters: { at: "0x140e91908", ripostes: 0x11a8, size: 0x500 } };
 
 // Inventory::Item, everything that copies one, and the list of item classes.
-const ITEM = { size: 0x5a8, copy: "0x1403cdf60", assign: "0x1403f5fc0", clone: "0x1405de410", classes: "0x14118e0f8" };
+const ITEM = { size: 0x5a8, copy: "0x1403cdf60", assign: "0x1403f5fc0", clone: "0x1405de410", classes: "0x14118e0f8",
+               findIcon: "0x1407e4940" }; // GetIconTexture(type, id, ...), the lookup inside ItemGetIconTexture
 
 let base, F, G, O;
 const keep = [];               // everything handed to native code must stay alive
@@ -260,6 +261,9 @@ rpc.exports = {
     replace("AreaEnter", () => {}, "void", ["pointer", "pointer", "uint"]);
     // Hands out the icon's own handle, without looking at the item.
     replace("ItemGetIcon", (item, out) => { Memory.copy(out, itemIcon, 16); return out; }, "pointer", ["pointer", "pointer"]);
+    // ItemGetIconTexture itself is the game's own: only the lookup inside it is replaced.
+    F.findIcon = ITEM.findIcon;
+    replace("findIcon", (out) => { Memory.copy(out, itemIcon, 16); return out; }, "pointer", ["pointer"]);
     // The shop makes a new item for what it gets back.
     // The screens that show camping skills, each for one hero.
     replace("BannerSetCurrentHero", () => {}, "void", ["pointer", "pointer", "uint"]);
@@ -450,6 +454,18 @@ rpc.exports = {
   drawItem(name) {
     const out = zero(16);
     call(F.ItemGetIcon, "pointer", ["pointer", "pointer"], items[name], out);
+    const res = out.add(8).readPointer();
+    return [pathOf(res.isNull() ? behind(out.readS32()) : res), out.readS32() === itemIcon.readS32()];
+  },
+  // The same while the stack is dragged with the mouse. Here the handle comes first.
+  dragItem(name) {
+    // It looks up the item's class: one that matches, as the hashes of both are 0.
+    const out = zero(16), list = zero(16), one = zero(8), before = at(ITEM.classes).readPointer();
+    list.writePointer(one.writePointer(zero(0x200)));
+    list.add(8).writePointer(one.add(8));
+    at(ITEM.classes).writePointer(list);
+    call(F.ItemGetIconTexture, "pointer", ["pointer", "pointer"], out, items[name]);
+    at(ITEM.classes).writePointer(before);
     const res = out.add(8).readPointer();
     return [pathOf(res.isNull() ? behind(out.readS32()) : res), out.readS32() === itemIcon.readS32()];
   },

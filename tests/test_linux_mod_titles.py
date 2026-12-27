@@ -4,7 +4,7 @@ The game is started frozen and never resumed: it opens no window and touches no 
 """
 import os
 
-from common import REPO, check, find_game_binary, finish, frida, is_problem, launcher
+from common import REPO, check, find_game_binary, finish, frida, is_problem, launcher, skip
 
 DECLARATION = b'<?xml version="1.0" encoding="utf-8"?>\n'
 
@@ -44,6 +44,9 @@ rpc.exports = {
 """
 
 path, profile = find_game_binary("linux")
+# Steam removes these when the game is switched to Proton, and a copy may lack them.
+if not os.path.isdir(os.path.join(os.path.dirname(path), "lib64")):
+    skip(f"{path} cannot start without the game's lib64/ folder next to it")
 messages = []
 device = frida.get_local_device()
 pid = device.spawn([path], cwd=launcher.game_dir_for(path))

@@ -99,6 +99,8 @@ with FakeGame() as fake:
     check("a stack keeps its look", [draw(n) for n in names * 3], list(looks.values()) * 3)
     check("the game still gets the handle it has to release", all(game.draw_item(n)[1] for n in names))
 
+    check("a stack keeps its look while it is dragged", [game.drag_item(n) for n in names], [[looks[n], True] for n in names])
+
     one, two = names[0], next(n for n in names if looks[n] != looks[names[0]])
     game.copy_item(one, "moved")
     check("a stack that is copied to another place keeps its look", draw("moved"), looks[one])

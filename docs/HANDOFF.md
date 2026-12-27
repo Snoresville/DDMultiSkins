@@ -313,7 +313,8 @@ The simulated `Darkest.exe` also needs a read-only first page, as in the game. W
 - The provision shop makes a new item from the item class for what is sold back (`AttemptItemSellBackProvision`, then `System::AddItem`), so the hook copies the tag over during that call. If the shop still has some, it adds to those.
 - The tag is written when an item is first drawn, in `Item::GetIcon`. On return, only the `Resource*` at `+0x8` of the returned handle is replaced. The handle itself stays, because the game releases it.
 - `GetIcon` is a member function that returns a struct: on Windows the item comes first and the returned handle second, on Linux the other way round.
-- Confirmed in the game on Linux: stacks with their own look, also in the provision shop and while dragging, and keeping it when bought and sold back. Leaving the provision screen and coming back picks new looks, which the user likes. Not confirmed: merging two partial stacks, and Windows/Proton.
+- Confirmed in the game on Linux: stacks with their own look, also in the provision shop and while dragging, and keeping it when bought and sold back. Leaving the provision screen and coming back picks new looks, which the user likes. Not confirmed: merging two partial stacks.
+- On Windows/Proton the user saw dragged stacks switch to the shared icon. `Display::GetIconTexture(Item const*)`, which draws them, is not inlined there as first noted: it is `0x1407e47e0`, called by the `Render` of the drag objects (found through their RTTI names) and by the battle trinkets. It is static, so the returned handle comes first, unlike in `GetIcon`. Hooked since; the test runs the real function, dragging in the game is not confirmed yet.
 
 ### Camping skill icons (2026-12-27)
 
