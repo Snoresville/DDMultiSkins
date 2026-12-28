@@ -89,7 +89,7 @@ The automated tests need Linux as they are: `tests/common.py` uses `cat` as the 
 - `discover_town_npc_variants` looks only in the repository's `mod/`, so without it nobody gets town characters. It should look in the installed mods, like the other `discover_` functions.
 - The Linux program must undo PyInstaller's `LD_LIBRARY_PATH` for the game.
 - A packed program that injects into another one is likely to be reported by antivirus programs. Test it early.
-- The repository has no licence yet, and Frida's has to be included.
+- Include `LICENSE` (GPL-3.0) and Frida's licence, and say where the source code is.
 
 ## Working on it
 

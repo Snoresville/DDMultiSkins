@@ -222,3 +222,11 @@ They need the mapped build of `Darkest.exe` or `darkest.bin.x86_64`, from the St
 
    Requires Python with pip. If the `frida` package is missing, the launcher downloads it into `tools/` on the first start (about 60 MB) and leaves the rest of your Python alone.
 3. Load a save, open a crusader's character panel and cycle the palette: `xelsword_crusader_H` and `xelsword_futa_crusader_I` carry their own skeletons, `zz_crusader_E` falls back to the base skeleton.
+
+## Licence
+
+Copyright (C) 2026 Snoresville
+
+The code and documentation are licensed under the GNU General Public License, version 3 (`LICENSE`). They come without any warranty.
+
+This does not cover material from others: Darkest Dungeon's own files and anything made from them, and the skins, art and skeletons in `mod/`. Those belong to their owners.
