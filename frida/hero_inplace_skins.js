@@ -39,7 +39,8 @@ recv("hero_skins", function (m) {
   for (const k in artSkins) counts[k] = artSkins[k].length;
   dbg({ m: "heroArtSkins", counts });
 });
-const skinArt = enabled("art") ? makeSkinArt("heroes", spine, () => artSkins, (o) => dbg(o)) : null;
+const skinArt = enabled("art") ? makeSkinArt("heroes", spine, () => artSkins, (o) => dbg(o),
+  (cls, root) => classFiles.art(cls, normRoot(root))) : null;
 const classFiles = makeClassFiles("heroes", fileExists, (path) => {
   const handle = currentHandleBuf(path, "png"), res = handle ? GetRes(rm(), handle) : ptr(0);
   return { handle, res: res.isNull() ? null : res };

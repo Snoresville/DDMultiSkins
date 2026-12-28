@@ -35,7 +35,7 @@ In shipped DD1:
 
 ### Legacy Skin Support
 Certain files in said features are able to fall back to the original path as needed, such as using the base game's animations or guild headers.
-A mod can replace the skeletons, effects, icons or guild header of a whole hero class. Its files then go to its own skins, and skins of other mods keep the ones they were made for: those of their own mod, else the game's. The launcher compares picture sizes to tell which skeletons a skin was drawn for. A mod that has no skins or skeletons for the class, such as an icon pack, still changes them for everyone. Monsters are not covered yet.
+A mod can replace the skeletons, effects, icons or guild header of a whole hero class. Its files then go to its own skins, and skins of other mods keep the ones they were made for: those of their own mod, else the game's. The same goes for its art file, which can send a skill to an animation that only its own skins have. The launcher compares picture sizes to tell which skeletons a skin was drawn for. A mod that has no skins or skeletons for the class, such as an icon pack, still changes them for everyone. Monsters are not covered yet.
 A picture without its own `.skel` and `.atlas` is drawn with the class's, so it must keep the original layout. If it was drawn for another layout, it looks squashed or sideways: ship the matching `.skel` and `.atlas` next to it. The launcher warns about these (see [Skin warnings](#skin-warnings)).
 Older skin packs are still supported, but do not try to mix them with packs that rely on this launcher.
 
@@ -211,6 +211,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | File | Checks |
 |---|---|
 | `test_hero_skins.py` | Skeletons, panel preview, effects, skill, camping and equipment icons follow the skin and are restored; two heroes of one class keep their own effects |
+| `test_class_art.py` | Skins keep the skill animations and effects they were made for when a mod replaces the class's art file |
 | `test_class_files.py` | Skins keep the skeletons, effects and icons they were made for when a mod replaces the class's |
 | `test_hero_loading.py` | Heroes: files that load late, entries a save builds anew, memory the game reuses |
 | `test_town_npcs.py` | The people in town get a random look per visit, from enabled mods only |

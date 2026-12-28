@@ -351,3 +351,9 @@ A mod that ships `heroes/<class>/anim/*.skel` changes them for every skin, so sk
 - Effect pictures are loaded as dependencies of the skeleton, not through `CreateTexture`, so hooking that does not see them.
 - **Mods that clash in name follow the load order** (the user's decision): when two mods have the same skin folder or the same monster, the one higher in the mod list wins. So a personal pack can be laid over another mod that updates by itself. Do not offer the covered version as a random skin.
 - Not covered: monsters, and art files or skills of the replacing mod that name animations the original skeletons do not have.
+
+### A mod's art file for the whole class (2026-12-29)
+
+Reported on Windows with the packaged program: the plague doctor turned into a white shape when using Noxious Blast, wearing a skin of another mod than Workshop item 3301414652. That item's `plague_doctor.art.darkest` sends the skill to a new animation, `attack_blast0`, and Plague Grenade to `attack_blast1`. The game gives each slot one picture, `<skin>/anim/` + the file name in the `.atlas`, and a skin without that picture is drawn white.
+
+`class_files.js` now also decides whose art file a skin uses, by the rules for effects, and `skin_art.js` applies it like a skin's own. This also brings back effects that such a file leaves out. Simulated with `tests/test_class_art.py`; not seen in the game yet.

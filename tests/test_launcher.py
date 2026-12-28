@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 from common import check, finish, launcher
 
+write_log = launcher._log
 launcher._log = lambda line: None
 
 
@@ -60,6 +61,11 @@ with tempfile.TemporaryDirectory() as disk:
     for broken in ('{"item_icon_mode": "per_stack",}', "[1]", ""):
         got, text = settings(broken)
         check(f"a broken file is reported: {broken!r}", [got["item_icon_mode"], "ignoring settings.local.json" in text], ["same_for_all", True])
+
+    # ---- the log
+    launcher.LOG_PATH = disk + "/settings.json/launcher.log"  # inside a file
+    texts = [said(write_log, "line")[1] for _ in range(2)]
+    check("a log that cannot be written is reported once", ["cannot write the log" in t for t in texts], [True, False])
 
     # ---- Proton
     main, games = disk + "/Steam/steamapps", disk + "/Games/steamapps"

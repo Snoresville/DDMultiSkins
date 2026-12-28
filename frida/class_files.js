@@ -17,9 +17,10 @@
 function makeClassFiles(kind, fileExists, loadPicture, dbg) {
   let sources = {}; // class -> { "<mod>/<skin>": "" for the game, a mod folder, or null when nothing fits }
   let owners = {};  // class -> mod folders with skins or skeletons for it
+  let arts = {};    // class -> { "" for the game, or a mod folder: { skills, ripostes } of its art file }
   let known = {}, signature = null;
   const paintings = {}, keep = {}; // path of an effect's copy -> folder of its picture
-  recv("class_files", (m) => { sources = m.payload.sources; owners = m.payload.owners; known = {}; });
+  recv("class_files", (m) => { sources = m.payload.sources; owners = m.payload.owners; arts = m.payload.arts; known = {}; });
 
   function roots() {
     const device = T.g("StorageManager").readPointer().add(T.off("StorageManager.dataDevice")).readPointer();
@@ -59,13 +60,30 @@ function makeClassFiles(kind, fileExists, loadPicture, dbg) {
     return !want || !hasSpine(want, file) || first(all, file) === want ? null : { path: inside(want, file), from: want };
   }
 
-  function findShared(all, cls, rel, skin) {
-    const file = kind + "/" + cls + "/" + rel, picture = file.replace(/skel$/, "png");
+  // Where a skin's files other than skeletons come from: its own mods, then those for everyone.
+  function suppliers(all, cls, skin) {
     let at = null;
     for (const pose of ["idle", "combat", "walk"]) at = at || home(all, cls, skin, cls + ".sprite." + pose + ".png");
-    if (!at) return null;
-    const own = [at.holder, at.source].filter((r) => r);
-    const everyone = all.filter((r) => r.game || !(owners[cls] || []).includes(r.name));
+    return at && { at, own: [at.holder, at.source].filter((r) => r),
+                   everyone: all.filter((r) => r.game || !(owners[cls] || []).includes(r.name)) };
+  }
+
+  // The class's art file names the animation and effects of each skill. A mod's can name
+  // animations that only its own skins have pictures for; others are then drawn white.
+  function findArt(all, cls, rel, skin) {
+    const file = kind + "/" + cls + "/" + rel, from = suppliers(all, cls, skin);
+    if (!from) return null;
+    const own = from.own.find((r) => has(r, file));
+    if (!own && from.at.fitsNothing) return null;
+    const want = own || first(from.everyone, file);
+    return !want || first(all, file) === want ? null : { path: inside(want, file), from: want };
+  }
+
+  function findShared(all, cls, rel, skin) {
+    const file = kind + "/" + cls + "/" + rel, picture = file.replace(/skel$/, "png");
+    const from = suppliers(all, cls, skin);
+    if (!from) return null;
+    const { at, own, everyone } = from;
     let want = own.find((r) => has(r, picture));
     if (!want && at.fitsNothing) return null;
     if (!want) want = first(everyone, picture);
@@ -95,8 +113,8 @@ function makeClassFiles(kind, fileExists, loadPicture, dbg) {
       const key = file.cls + "|" + file.rel + "|" + skin.rel;
       if (!(key in known)) {
         const found = find(all, file.cls, file.rel, skin.rel);
-        known[key] = found && found.path;
-        const what = /^anim\//.test(file.rel) ? "anim" : /^fx\//.test(file.rel) ? "fx" : "icons", told = skin.rel + "|" + what;
+        known[key] = !found ? null : find === findArt ? (arts[file.cls] || {})[found.from.game ? "" : found.from.name] || null : found.path;
+        const what = /^anim\//.test(file.rel) ? "anim" : /^fx\//.test(file.rel) ? "fx" : /\.darkest$/.test(file.rel) ? "art" : "icons", told = skin.rel + "|" + what;
         if (found && !known[told]) { // once per skin and kind of file
           known[told] = true;
           dbg({ m: "classFile", skin: file.cls + "/" + skin.rel, what, from: found.from.path || "(game)", use: found.path });
@@ -111,6 +129,8 @@ function makeClassFiles(kind, fileExists, loadPicture, dbg) {
     skeleton: (base, skinRoot) => ask(findSkeleton, base, skinRoot),
     // The same for an effect, icon or other picture of the class.
     shared: (base, skinRoot) => ask(findShared, base, skinRoot),
+    // The skills and ripostes of the art file to use instead of the class's, or null.
+    art: (cls, skinRoot) => ask(findArt, kind + "/" + cls + "/" + cls + ".art.darkest", skinRoot),
     // Give a copy of an effect the picture it needs. False while that is still loading.
     paint(path, res) {
       const folder = paintings[path];

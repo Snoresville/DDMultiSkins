@@ -6,7 +6,9 @@
 //
 // kind:  "heroes" or "monsters"
 // skins: class name -> [[root, sample file, art or null], ...], as sent by the launcher
-function makeSkinArt(kind, spine, skins, dbg) {
+// classArt(name, root): skills and ripostes of the art file this skin was made for, or null when
+// that is the one the game uses (class_files.js)
+function makeSkinArt(kind, spine, skins, dbg, classArt = () => null) {
   const CLASS = kind === "heroes" ? "Actor.class" : "Monster.class";
   const NAMES = 8, NAME_SIZE = 0x40; // .anim, .fx, .targfx ... .misstargchestfx
   const PATH = 512;
@@ -25,7 +27,7 @@ function makeSkinArt(kind, spine, skins, dbg) {
 
   const wearers = {};    // Actor ptr -> { cls, name, art }
   const written = {};    // skill ptr -> { cls, orig, now } of the bytes below
-  const commonFx = {};   // ActorClass ptr -> size of its shared effect list with ours in it
+  const commonFx = {};   // ActorClass ptr -> { size, names } of its shared effect list with ours in it
   const pictures = {};   // <class>.sprite.<anim>.png only some skins have -> one that exists
 
   const exists = (path) => { try { return spine.fileExists(path); } catch (e) { return false; } };
@@ -180,24 +182,24 @@ function makeSkinArt(kind, spine, skins, dbg) {
     }
   });
   // The class's list is emptied with its other raid assets, so look at its size.
-  function loadCommonFx(cls, name) {
+  function loadCommonFx(cls, name, art) {
     const list = cls.add(T.off("ActorClass.commonFx"));
     const size = () => list.add(8).readPointer().sub(list.readPointer()).toInt32();
-    if (cls in commonFx && size() >= commonFx[cls]) return;
-    const names = {};
-    for (const s of withArt(name))
-      for (const list of [s[2].skills, s[2].ripostes])
+    if (cls in commonFx && size() < commonFx[cls].size) delete commonFx[cls];
+    const had = cls in commonFx ? commonFx[cls].names : {}, names = {};
+    for (const a of withArt(name).map((s) => s[2]).concat(art || []))
+      for (const list of [a.skills, a.ripostes])
         for (const id in list) list[id].names.slice(2).forEach((n) => { if (n) names[n] = true; });
     // The game reads the names from the skills, which may still hold a skin's.
-    if (Object.keys(names).length)
+    if (Object.keys(names).some((n) => !had[n]))
       for (const key in written) if (written[key].cls.equals(cls))
         for (let i = 2; i < NAMES; i++) {
           const n = String.fromCharCode(...written[key].orig.slice(i * NAME_SIZE, (i + 1) * NAME_SIZE)).split("\0")[0];
           if (n) names[n] = true;
         }
     for (const n in names)
-      if (exists("fx/" + n + "/" + n + ".sprite.skel")) AddCommonFx(cls, Memory.allocUtf8String(n));
-    commonFx[cls] = size();
+      if (!had[n] && exists("fx/" + n + "/" + n + ".sprite.skel")) AddCommonFx(cls, Memory.allocUtf8String(n));
+    commonFx[cls] = { size: size(), names: Object.assign(names, had) };
   }
 
   return {
@@ -205,8 +207,12 @@ function makeSkinArt(kind, spine, skins, dbg) {
     // An actor put on a skin. loaded: the class's raid assets are in memory.
     wear(actor, cls, name, root, loaded) {
       const s = root && (skins()[name] || []).find((s) => trim(s[0]) === trim(root));
-      wearers[actor.toString()] = { cls, name, art: (s && s[2]) || null };
-      if (loaded) loadCommonFx(cls, name);
+      const own = (s && s[2]) || null, lent = root && classArt(name, root);
+      // What the skin's own file does not list comes from the file it was made for.
+      const art = !lent ? own : !own ? lent : Object.assign({}, own, {
+        skills: Object.assign({}, lent.skills, own.skills), ripostes: Object.assign({}, lent.ripostes, own.ripostes) });
+      wearers[actor.toString()] = { cls, name, art };
+      if (loaded) loadCommonFx(cls, name, art);
     },
     // The skin's own version of an effect that another skin added, or null.
     ownFx(path, root) {

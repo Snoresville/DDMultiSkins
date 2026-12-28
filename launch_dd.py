@@ -109,6 +109,7 @@ STEAM_LIBRARY_CANDIDATES = [
 
 ON_WINDOWS = sys.platform == "win32"
 _stop = False
+_log_failed = False
 _unread = False  # something was printed that the player should see before the window closes
 _seen_skins = set()  # skin folders the hooks reported in use, e.g. heroes/crusader/crusader_A
 
@@ -123,8 +124,11 @@ def _log(line):
         os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(line + "\n")
-    except Exception:
-        pass
+    except Exception as e:
+        global _log_failed
+        if not _log_failed:
+            _log_failed = True
+            print(f"[launcher] WARNING: cannot write the log {LOG_PATH}: {e}", flush=True)
 
 
 def on_message(message, data):
@@ -431,6 +435,11 @@ def discover_hero_art(game_dir):
     return found
 
 
+def _class_art(cls_dir, name):
+    art = read_skin_art(cls_dir, name)
+    return {"skills": art["skills"], "ripostes": art["ripostes"]}
+
+
 def discover_class_files(game_dir):
     """What class_files.js needs to find the files of a class that belong to a skin:
 
@@ -440,6 +449,7 @@ def discover_class_files(game_dir):
     source is "" for the game or the folder name of a mod. A picture fits the map it was
     drawn for, so it is the one that fits most of the skin's pictures, or None when no one
     fits at least half of them.
+    arts: {class: {source: art}}, the class's own art files where some mod replaces it.
     """
     def maps(roots, cls):
         found = {}
@@ -459,6 +469,17 @@ def discover_class_files(game_dir):
             replaced.setdefault(cls, {})[name] = maps([root], cls)
             if name not in owners.setdefault(cls, []):
                 owners[cls].append(name)
+    arts = {}
+    for name, root in mods.items():
+        for path in glob.glob(os.path.join(glob.escape(root), "heroes", "*", "*.art.darkest")):
+            cls_dir, file = os.path.split(path)
+            cls = os.path.basename(cls_dir)
+            if file != cls + ".art.darkest":
+                continue
+            if cls not in arts:
+                originals = [d for d in (os.path.join(r, "heroes", cls) for r in game) if os.path.isfile(os.path.join(d, file))]
+                arts[cls] = {"": _class_art(originals[0], file)} if originals else {}
+            arts[cls][name] = _class_art(cls_dir, file)
     result = {}
     for cls, by_mod in replaced.items():
         sources = {"": maps(game, cls), **by_mod}  # the game's first: it wins a tie
@@ -473,7 +494,7 @@ def discover_class_files(game_dir):
                 if pictures:
                     result.setdefault(cls, {})[name + "/" + os.path.basename(os.path.dirname(anim))] = \
                         best if score[best][0] * 2 >= len(pictures) else None
-    return {"sources": result, "owners": owners}
+    return {"sources": result, "owners": owners, "arts": arts}
 
 
 def mod_variants(root):
