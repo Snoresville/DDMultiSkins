@@ -9,13 +9,12 @@ The releases on GitHub hold a program with everything inside: nothing to install
 
 - **windows**: for the game on Windows
 - **linux**: for the Linux version, and the Windows version with Proton
-- **prototype**: the example mod in `mod/`, only for testing
 
 It keeps its settings and log in `%LOCALAPPDATA%\DDMultiSkins` or `~/.local/share/DDMultiSkins`. The rest of this page is about the source, started with `python3 launch_dd.py`.
 
 ### Making a release
 1. Set the number in `VERSION` and describe the changes at the top of `CHANGELOG.md`.
-2. Push a tag with that number, such as `v0.1.0`. GitHub builds both programs, tests them and makes a draft release.
+2. Push a tag with that number, such as `v0.1.0`. GitHub builds both programs, tests them and makes a draft release. The example mod in `mod/` is not part of it: it contains art of other people.
 3. Try the downloads, then publish the draft by hand.
 
 `release/build.py` builds the program for your own system, and `DDMultiSkins --self-test` checks one without the game.
