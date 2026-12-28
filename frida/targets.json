@@ -10,7 +10,6 @@
       "LoadSpineData": "0xa691d0",
       "SetColour": "0xd70670",
       "SkeletonCreate": "0x124f100",
-      "AnimStateDataCreate": "0x124d780",
       "AnimStateCreate": "0x124cac0",
       "SetToSetupPose": "0x124f770",
       "UpdateWorld": "0x124f6b0",

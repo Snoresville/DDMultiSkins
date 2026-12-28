@@ -17,9 +17,10 @@ const TexLoad = T.fn("TexLoad") ? new NativeFunction(T.fn("TexLoad"), "pointer",
 const GetRes = T.fn("GetRes") ? new NativeFunction(T.fn("GetRes"), "pointer", ["pointer", "pointer"], T.abi) : null;
 function rm() { const g = T.g("ResourceManager"); return g ? g.readPointer() : ptr(0); }
 
-let variants = (typeof TOWN_NPC_VARIANTS !== "undefined") ? TOWN_NPC_VARIANTS : {}; // npc -> [folder, ...]
-let npcPaths = (typeof TOWN_NPC_PATHS !== "undefined") ? TOWN_NPC_PATHS : {};      // npc -> base game dir
-let mode = (typeof TOWN_NPC_MODE !== "undefined") ? TOWN_NPC_MODE : "every_activation"; // "every_activation" | "once_per_visit"
+const spine = makeSpine();
+let variants = {}; // npc -> [folder, ...], from every installed mod
+let npcPaths = {}; // npc -> base game dir
+let mode = "on_building_enter"; // "on_building_enter" | "once_per_visit" | "every_activation"
 function setMode(m) {
   mode = m;
   if (mode !== "on_building_enter" && !T.fn("TownSetInputActive")) {
@@ -27,7 +28,6 @@ function setMode(m) {
     mode = "on_building_enter";
   }
 }
-setMode(mode);
 let lastTownInstance = null;
 let lastBuildingRoll = {}; // building -> timestamp (ms)
 let dbgCount = 0;
@@ -63,6 +63,7 @@ function currentHandleBuf(path) {
   } catch (e) { return null; }
 }
 
+const handles = {}; // base character path -> its current 16-byte handle hex
 const origRes = {}; // base character path -> original Resource* pointer (string)
 
 // Pick a variant folder once per building, then apply it to both the regular
@@ -71,23 +72,31 @@ function rerollTownNpcs(onlyBuilding) {
   const mgr = rm();
   for (const building in variants) {
     if (onlyBuilding && building !== onlyBuilding) continue;
-    const opts = variants[building];
-    if (!opts || !opts.length) continue;
-    const folder = opts[Math.floor(Math.random() * opts.length)];
     const prefix = (npcPaths[building] || ("campaign/town/buildings/" + building)) + "/";
-    for (const suffix of [building + ".character.png", building + ".dd.character.png"]) {
+    const pair = [building + ".character.png", building + ".dd.character.png"];
+    // Asked every time: the mod may be disabled in this save.
+    const opts = variants[building].filter((d) => pair.every((file) => spine.fileExists(prefix + d + "/" + file)));
+    const folder = opts.length ? opts[Math.floor(Math.random() * opts.length)] : null;
+    for (const suffix of pair) {
       const basePath = prefix + suffix;
       const chosen = prefix + folder + "/" + suffix;
       try {
         const hBase = currentHandleBuf(basePath);
         if (!hBase) continue;
-        const entry = resourceEntry(hexBytes(hBase, 16));
+        const cur = hexBytes(hBase, 16);
+        if (handles[basePath] !== cur) { // loading a save builds the entry anew
+          handles[basePath] = cur;
+          delete origRes[basePath];
+        }
+        // Wait for the load: a pending one would overwrite the swap when it lands.
+        if (GetRes(mgr, hBase).isNull()) continue;
+        const entry = resourceEntry(cur);
         if (!entry) continue;
         const resPtr = entry.add(0x8);
         if (!(basePath in origRes)) origRes[basePath] = resPtr.readPointer().toString();
         let targetRes = null;
-        const hChoice = currentHandleBuf(chosen);
-        if (hChoice && GetRes && !mgr.isNull()) {
+        const hChoice = folder && currentHandleBuf(chosen);
+        if (hChoice) {
           try { targetRes = GetRes(mgr, hChoice); } catch (e) {}
         }
         const target = (targetRes && !targetRes.isNull()) ? targetRes : ptr(origRes[basePath]);
@@ -149,7 +158,7 @@ recv("town_npcs", function (m) {
   if (m && m.type === "town_npcs" && m.payload) {
     variants = m.payload.variants || {};
     npcPaths = m.payload.paths || npcPaths;
-    setMode(m.payload.mode || "every_activation");
+    setMode(m.payload.mode || "on_building_enter");
     const counts = {};
     for (const b in variants) counts[b] = variants[b].length;
     send({ m: "npcConfig", mode, counts });

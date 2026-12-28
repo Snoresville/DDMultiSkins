@@ -484,13 +484,20 @@ def discover_variants(game_dir, icons="same_for_all"):
 
 
 def _read_json(path):
+    """A settings file, or nothing when there is none. One that cannot be read is reported."""
+    import json
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            import json
+        with open(path, "r", encoding="utf-8-sig") as f:  # Notepad can put a mark in front
             data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (FileNotFoundError, ValueError, OSError):
+        if isinstance(data, dict):
+            return data
+        problem = "it is not a list of names and values in { }"
+    except FileNotFoundError:
         return {}
+    except (ValueError, OSError) as e:
+        problem = e
+    print(f"[launcher] WARNING: ignoring {os.path.basename(path)}: {problem}", flush=True)
+    return {}
 
 
 def print_settings_help():
@@ -510,13 +517,14 @@ def load_settings():
     settings = {k: v["default"] for k, v in OPTION_DOCS.items()}
     settings.update({k: v for k, v in _read_json(SETTINGS_PATH).items() if not k.startswith("_")})
     settings.update({k: v for k, v in _read_json(SETTINGS_LOCAL_PATH).items() if not k.startswith("_")})
-    mode = settings.get("town_npc_reroll_mode")
-    valid = OPTION_DOCS["town_npc_reroll_mode"]["values"]
-    if mode not in valid:
-        print(f"[launcher] WARNING: invalid town_npc_reroll_mode={mode!r}; "
-              f"using {OPTION_DOCS['town_npc_reroll_mode']['default']!r}", flush=True)
-        print_settings_help()
-        settings["town_npc_reroll_mode"] = OPTION_DOCS["town_npc_reroll_mode"]["default"]
+    for name, value in list(settings.items()):
+        doc = OPTION_DOCS.get(name)
+        if doc is None:
+            print(f"[launcher] WARNING: there is no setting called {name!r}; it is ignored", flush=True)
+        elif "values" in doc and value not in list(doc["values"]):
+            print(f"[launcher] WARNING: {name} cannot be {value!r}; using {doc['default']!r}. "
+                  f"Possible: {', '.join(doc['values'])}", flush=True)
+            settings[name] = doc["default"]
     return settings
 
 
@@ -540,7 +548,6 @@ def _steam_library_roots():
         roots.append(steamapps)
         vdf = os.path.join(steamapps, "libraryfolders.vdf")
         try:
-            import re
             text = open(vdf, "r", encoding="utf-8", errors="ignore").read()
             for path in re.findall(r'"path"\s+"([^"]+)"', text):
                 lib = os.path.join(path.replace("\\\\", "\\"), "steamapps")
@@ -592,38 +599,26 @@ def game_dir_for(game):
         cur = parent
 
 
-def discover_town_npc_variants():
-    """Find arbitrarily named town NPC character variant folders.
+def discover_town_npc_variants(game_dir):
+    """Looks for the people in town, from every installed mod. The hook skips those of disabled mods.
 
-    Scans building folders (campaign/town/buildings/<building>/) as well as
-    standalone NPC folders such as campaign/town/provision/. Returns
-    (variants, paths) where variants is {npc: [folder, ...]} for subfolders
-    containing BOTH <npc>.character.png and <npc>.dd.character.png, and paths
-    maps npc -> its base directory in game path syntax. NPCs with no complete
-    variant folders are omitted (the game's base files stay in use).
+    campaign/town/buildings/<building>/<any name>/ holds <building>.character.png and
+    <building>.dd.character.png; the provision shop is campaign/town/provision/.
+    Returns ({npc: [folder, ...]}, {npc: folder of the original}).
     """
-    bases = []
-    buildings_root = os.path.join(REPO, "mod", "campaign", "town", "buildings")
-    if os.path.isdir(buildings_root):
-        for building in sorted(os.listdir(buildings_root)):
-            if os.path.isdir(os.path.join(buildings_root, building)):
-                bases.append((building, "campaign/town/buildings/" + building,
-                              os.path.join(buildings_root, building)))
-    for npc in ("provision",):
-        real = os.path.join(REPO, "mod", "campaign", "town", npc)
-        if os.path.isdir(real):
-            bases.append((npc, "campaign/town/" + npc, real))
-    found = {}
-    paths = {}
-    for npc, game_dir, real_dir in bases:
-        pair = (npc + ".character.png", npc + ".dd.character.png")
-        for sub in sorted(os.listdir(real_dir)):
-            sdir = os.path.join(real_dir, sub)
-            if not os.path.isdir(sdir):
+    found, paths = {}, {}
+    for root in mod_roots(game_dir):
+        town = os.path.join(glob.escape(root), "campaign", "town")
+        for picture in sorted(glob.glob(os.path.join(town, "buildings", "*", "*", "*.dd.character.png")) +
+                              glob.glob(os.path.join(town, "provision", "*", "*.dd.character.png"))):
+            folder, look = os.path.split(os.path.dirname(picture))
+            npc = os.path.basename(folder)
+            if os.path.basename(picture) != npc + ".dd.character.png" or \
+                    not os.path.isfile(os.path.join(folder, look, npc + ".character.png")):
                 continue
-            if all(os.path.isfile(os.path.join(sdir, name)) for name in pair):
-                found.setdefault(npc, []).append(sub)
-                paths[npc] = game_dir
+            paths[npc] = os.path.relpath(folder, root).replace(os.sep, "/")
+            looks = found.setdefault(npc, [])
+            looks += [look] if look not in looks else []
     return found, paths
 
 
@@ -655,16 +650,6 @@ def stop_game(pid, timeout=5.0):
             pass
 
 
-def proton_game_pid():
-    try:
-        for p in frida.get_local_device().enumerate_processes():
-            if "darkest.exe" in p.name.lower():
-                return p.pid
-    except Exception:
-        pass
-    return None
-
-
 def ensure_linux_gadget():
     """Ensure the Linux Frida Gadget .so + config exist in tools/ (downloaded on demand)."""
     import json, urllib.request, lzma
@@ -693,20 +678,38 @@ def ensure_linux_gadget():
     return so
 
 
+PROTON_VERSIONS = ("Proton 11.0", "Proton - Experimental", "Proton 10.0")  # tried in this order
+
+
+def _find_proton(libraries):
+    """Folder of a Proton installation. It can be in another Steam library than the game."""
+    usable = lambda path: all(os.path.isfile(os.path.join(path, *f)) for f in (("proton",), ("files", "bin", "wine")))
+    for name in PROTON_VERSIONS:
+        for steamapps in libraries:
+            if usable(os.path.join(steamapps, "common", name)):
+                return os.path.join(steamapps, "common", name)
+    others = [p for lib in libraries for p in glob.glob(os.path.join(glob.escape(lib), "common", "Proton*")) if usable(p)]
+    if not others:
+        raise RuntimeError("no Proton found. Install one in Steam: Library > Tools > Proton 11.0. Looked in " + ", ".join(libraries))
+    newest = max(others, key=lambda p: [int(n) for n in re.findall(r"\d+", os.path.basename(p))])
+    print(f"[launcher] WARNING: using {os.path.basename(newest)}, which was not tested; "
+          f"tested are {', '.join(PROTON_VERSIONS)}", flush=True)
+    return newest
+
+
 def _proton_env(game_dir):
     """Build the Steam Proton environment for launching wine directly."""
-    # Derive the Steam root from the resolved game path (no hardcoded user paths).
-    parts = os.path.normpath(game_dir).split(os.sep)
-    steamapps = os.sep + os.sep.join(parts[:parts.index("steamapps") + 1]) if "steamapps" in parts else None
-    steam = os.path.dirname(steamapps) if steamapps else os.path.expanduser("~/.local/share/Steam")
-    proton_candidates = [
-        os.path.join(steam, "steamapps", "common", name)
-        for name in ("Proton 11.0", "Proton Experimental", "Proton 10.0")
-    ]
-    proton = next((p for p in proton_candidates if os.path.isfile(os.path.join(p, "proton"))), None)
-    if proton is None:
-        raise RuntimeError("no Proton installation found under " + steam)
-    compat = os.path.join(steam, "steamapps", "compatdata", "262060")
+    steamapps = os.path.dirname(os.path.dirname(os.path.abspath(game_dir)))
+    libraries = _steam_library_roots()
+    if os.path.basename(steamapps) == "steamapps":
+        libraries = [steamapps] + [p for p in libraries if os.path.realpath(p) != os.path.realpath(steamapps)]
+    elif libraries:  # a copy of the game outside Steam
+        steamapps = libraries[0]
+    # The game's save prefix is in its own library, Steam's files in the first one.
+    steam = next((os.path.dirname(p) for p in libraries if os.path.isfile(os.path.join(os.path.dirname(p), "steam.sh"))),
+                 os.path.dirname(steamapps))
+    proton = _find_proton(libraries)
+    compat = os.path.join(steamapps, "compatdata", "262060")
     env = {k: os.environ.get(k, "") for k in (
         "PATH", "HOME", "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
         "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS")}
@@ -819,12 +822,6 @@ def hook_source(path, target, profile):
         prefix += open(SKIN_ART_JS, "r", encoding="utf-8").read() + "\n"
     if "makeClassFiles(" in source:
         prefix += open(CLASS_FILES_JS, "r", encoding="utf-8").read() + "\n"
-    if os.path.basename(path) == "town_npc_randomizer.js":
-        settings = load_settings()
-        cfg = ("var TOWN_NPC_VARIANTS = " + json.dumps(discover_town_npc_variants()[0]) + ";\n"
-               "var TOWN_NPC_PATHS = " + json.dumps(discover_town_npc_variants()[1]) + ";\n"
-               "var TOWN_NPC_MODE = " + json.dumps(settings["town_npc_reroll_mode"]) + ";\n")
-        source = cfg + source
     return prefix + source
 
 
@@ -877,13 +874,15 @@ def load_hooks(session, target, game, game_dir, settings, args):
     if args.no_hooks:
         return
     profile = load_target_profile(target)
-    if target == "windows" and not (game and matches_profile(game, profile)):
-        print("[launcher] WARNING: this Darkest.exe is not the build frida/targets.json was "
-              "mapped from; running data-only", flush=True)
+    if not (game and matches_profile(game, profile)):  # the addresses would point anywhere
+        line = (f"[launcher] WARNING: this is not the {profile.get('binary_name')} that frida/targets.json was mapped from "
+                "(did the game update?). It runs without the hooks, so skins only change pictures")
+        print(line, flush=True)
+        _log(line)
         return
     skins, hero_art = discover_monster_skins(game_dir), discover_hero_art(game_dir)
     variants = discover_variants(game_dir, settings["item_icon_mode"])
-    npc_variants, npc_paths = discover_town_npc_variants()
+    npc_variants, npc_paths = discover_town_npc_variants(game_dir)
     class_files = discover_class_files(game_dir)
     print(f"[launcher] found monster skins for {len(skins)} classes, {sum(map(len, hero_art.values()))} hero skins "
           f"with their own art file, random variants for {len(variants['props'])} props and "

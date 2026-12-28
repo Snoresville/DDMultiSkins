@@ -121,6 +121,15 @@ with FakeGame() as fake:
         check(f"after changing to skin {k}: its effects", [game.look("one", "Actor.spriteFx"), game.target_fx("knight")],
               [effects(k)] * 2)
 
+    changed = skill("smite", "attack_heal", "heal", offsets=(5, 5, 0, 0))
+    dress("one", "X")
+    act("one")
+    game.write_skill(0, changed)  # the game read the class again, with other values
+    dress("one", "A")
+    check("a skill the game loaded again keeps its new values", act("one"), [changed, HEAL])
+    game.write_skill(0, SMITE)
+    act("one")
+
     # ---- ripostes, which do not go through the skill function
     dress("one", "Y")
     check("a skin with only the normal skill listed keeps the original riposte", game.riposte_hit("one", "knight"), RIPOSTE["names"])

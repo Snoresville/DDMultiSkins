@@ -53,21 +53,7 @@ const T = (function () {
     if (target !== "windows") args[i] = value;
     else inv.context[WIN_REGS[i]] = value;
   }
-  // On the unstripped Linux ELF, symbols can resolve functions even after a game update.
-  const linuxSyms = {};
-  if (target === "linux") {
-    try {
-      const m = Process.getModuleByName(Process.enumerateModules()[0].name);
-      for (const s of m.enumerateSymbols()) {
-        if (s.address && s.name) linuxSyms[s.name] = s.address;
-      }
-    } catch (e) {}
-  }
-  function fnBySymbol(substr) {
-    for (const k in linuxSyms) if (k.indexOf(substr) >= 0) return linuxSyms[k];
-    return null;
-  }
-  return { target, base, va, fn, g, off, abi, arg, setArg, fnBySymbol, profile };
+  return { target, base, va, fn, g, off, abi, arg, setArg, profile };
 })();
 
 // A C string, or null when there is none. Never reads past its end: a short one can sit

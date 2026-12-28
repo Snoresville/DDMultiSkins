@@ -133,6 +133,10 @@ with FakeGame() as fake:
     draw("empty")
     check("empty slots are left alone", [i for i in game.changed_bytes("empty", "plain") if i not in pointers], [0])
 
+    long_type = "a_very_long_item_type_that_leaves_no_room_for_a_tag_here"
+    game.make_item("long", 1, long_type)
+    check("an item type that is too long for the tag is left alone", [draw("long") in ALL, game.item_type("long")], [True, long_type])
+
     game.load_items(ICON)
     check("a stack keeps its look when the icons are loaded again", [draw(n) for n in names[2:]], [looks[n] for n in names[2:]])
     game.remove_files(FILES["One"])

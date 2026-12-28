@@ -153,7 +153,7 @@ class Test:
     def post(self, script, game_dir):
         """What launch_dd.py sends to every hook; each one picks out its own."""
         settings = launcher.load_settings()
-        variants, paths = launcher.discover_town_npc_variants()
+        variants, paths = launcher.discover_town_npc_variants(game_dir)
         for kind, payload in (
                 ("skins", launcher.discover_monster_skins(game_dir)),
                 ("hero_skins", launcher.discover_hero_art(game_dir)),

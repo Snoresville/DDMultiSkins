@@ -86,7 +86,6 @@ The automated tests need Linux as they are: `tests/common.py` uses `cat` as the 
 
 - PyInstaller, one file, with `launch_dd.py`, `check_mod.py`, `settings.json` and the hooks in `frida/`. The example mod is a separate, optional download.
 - `REPO` in `launch_dd.py` is used for hooks (inside the package) and for settings, logs and `tools/` (must stay after closing). A one-file program unpacks into a temporary folder, so these two have to be separated.
-- `discover_town_npc_variants` looks only in the repository's `mod/`, so without it nobody gets town characters. It should look in the installed mods, like the other `discover_` functions.
 - The Linux program must undo PyInstaller's `LD_LIBRARY_PATH` for the game.
 - A packed program that injects into another one is likely to be reported by antivirus programs. Test it early.
 - Include `LICENSE` (GPL-3.0) and Frida's licence, and say where the source code is.

@@ -49,5 +49,25 @@ with FakeGame() as fake:
     check("monsters alive together keep their own effects",
           [r for i, r in enumerate(roots) if game.look(f"brute {i}", "Actor.spriteFx")[0] != own_smite(r)], [])
     check("the class's effect paths are never rewritten", game.paths("brute", "ActorClass.fx"), [SMITE, PLAIN_FX])
+
+    # ---- a class effect that is still loading, and one whose entry a save built anew
+    IMP, GROWL = "monsters/imp/", "monsters/imp/fx/imp.sprite.growl.skel"
+    game.make_class("imp", [IMP + "anim/imp.sprite.idle.skel"], [GROWL], [IMP + "imp_A/", IMP + "imp_B/"])
+    own = IMP + "imp_B/fx/imp.sprite.growl.skel"
+    game.add_files([own])
+    game.load_raid("imp")
+
+    def spawn(root):
+        """The class's effect after a monster with this skin appeared."""
+        while game.spawn_monster("imp", "imp")["root"] != IMP + root:
+            pass
+        return game.current(GROWL)
+
+    game.set_loading(GROWL, True)
+    check("a class effect that is still loading is left alone", spawn("imp_B/"), None)
+    game.set_loading(GROWL, False)
+    check("... swapped once it is there, and restored", [spawn("imp_B/"), spawn("imp_A/")], [own, GROWL])
+    game.rebuild_resource(GROWL)
+    check("after loading a save the new entry's own effect is restored", [spawn("imp_B/"), spawn("imp_A/")], [own, GROWL])
     fake.check_texture_loading()
 finish()

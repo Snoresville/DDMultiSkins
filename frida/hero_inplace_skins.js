@@ -327,10 +327,8 @@ function originalFor(sprite, slot) {
   return null;
 }
 function queueRestore(sprite, slot) {
-  const orig = originalFor(sprite, slot);
-  if (!orig) return;
-  if (pending.some((p) => p.sprite.equals(sprite) && p.slot === slot && !p.handle)) return;
-  dropSlot(sprite, slot);
+  dropSlot(sprite, slot); // also when nothing was replaced yet: a skin may still be loading
+  if (!originalFor(sprite, slot)) return;
   pending.push({ sprite, slot, handle: null, path: "(base)", flip: false });
 }
 // A newer selection for a slot supersedes anything still queued for it.

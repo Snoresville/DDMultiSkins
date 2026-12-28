@@ -141,6 +141,9 @@ class FakeGame:
     def post_variants(self, variants):
         self._post("variants", variants, "variants")
 
+    def post_town_npcs(self, config):
+        self._post("town_npcs", config, "npcConfig")
+
     def _post(self, kind, skins, answer):
         """Send the skins like the launcher does, and wait until the hook has them."""
         self.scripts[-1].post({"type": kind, "payload": skins})

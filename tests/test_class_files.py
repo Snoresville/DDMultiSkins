@@ -185,6 +185,20 @@ check("a skin that fits nothing is left alone", [got["fx"], got["icon"]], [FX, I
 got = shared([OLD_MOD, FX_ONLY], "vestal_F")
 check("without a conflict nothing changes", got, {"icon": ICON, "header": HEADER, "fx": FX, "target fx": FX, "pictures": [png(f) for f in FX]})
 
+with FakeGame() as fake:  # a skin with its own icon, after one that was lent another mod's
+    game = fake.game
+    own_icon = HERO + "vestal_E/icons_equip/eqp_weapon_0.png"
+    game.add_files(list(files) + [own_icon])
+    game.enable_mods(MODS)
+    game.make_class("vestal", SKELS, FX, [HERO + s + "/" for s in SKINS])
+    game.set_hero_classes(["vestal"])
+    fake.load_hook("hero_inplace_skins.js")
+    fake.scripts[-1].post({"type": "class_files", "payload": found})
+    game.load_resource(ICON)
+    game.make_hero("hero", "vestal")
+    icons = [(game.set_colour("hero", SKINS.index(s)), game.current(ICON))[1] for s in ("vestal_F", "vestal_E", "vestal_F")]
+    check("a mod's icon is not replaced by the next skin's", icons, [">" + OLD_MOD + ICON, own_icon, ">" + OLD_MOD + ICON])
+
 # ---- the log
 with FakeGame() as fake:  # 300 skin changes in town once left no room for the raid
     game = fake.game

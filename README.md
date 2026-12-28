@@ -78,6 +78,14 @@ panels/icons_equip/trinket/inv_trinket+ring/<any name>.png
   - `per_stack`: every stack gets its own. A stack keeps it when it is moved or sold back to the provision shop, and stacks that are merged take the one of the stack they join. Icons are picked again when a save is loaded, and for the provision shop on every visit. Lists that only know the kind of item, such as raid rewards, show one icon for all.
 - Variants of all enabled mods are mixed.
 
+### Random looks for the people in town
+Every enabled mod can bring some. Each needs both pictures:
+
+```
+campaign/town/buildings/<building>/<any name>/<building>.character.png and <building>.dd.character.png
+campaign/town/provision/<any name>/provision.character.png and provision.dd.character.png
+```
+
 ## How the prototype works
 
 Five Frida hooks against the game process:
@@ -96,8 +104,6 @@ Addresses, struct offsets and calling conventions for each build live in `frida/
 - Monster skins are chosen at random at spawn and re-rolled when a save is reloaded. They replace the original look, which is only used for files a skin does not have.
 - When one attack hits several monsters of the same class, they share the first one's `defending_area_pos_offset`. A target redirected by a guard may use the original one.
 
-Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate_swap.js`) are kept for reference but are no longer loaded by the launcher.
-
 ## Layout
 
 - `launch_dd.py` - starts the game with the hooks loaded.
@@ -107,7 +113,6 @@ Earlier approaches (`stage1_append_skel.js`, `prefer_skin_group.js`, `compensate
 - `mod/` - the prototype mod (`ZZPrototype`), to be symlinked into the game's `mods/` folder. Contains extra crusader skins, monster skins and town NPC art.
 - `frida/hero_inplace_skins.js`, `frida/monster_multiskin.js`, `frida/town_npc_randomizer.js`, `frida/random_variants.js`, `frida/linux_mod_titles.js` - the active hooks.
 - `frida/targets.json`, `frida/targets.js` - per-build addresses and offsets, and the helpers that use them.
-- `frida/stage1_append_skel.js`, `frida/prefer_skin_group.js`, `frida/compensate_swap.js` - earlier approaches, kept for reference (not loaded).
 - `tests/` - automated tests, see [Testing](#testing).
 - `frida/research/` - probes used to map the engine, plus `anim_trace.js`, which records every animation the game plays.
 - `docs/ROADMAP.md` - roadmap of remaining work.
@@ -192,6 +197,9 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 |---|---|
 | `test_hero_skins.py` | Skeletons, panel preview, effects, skill, camping and equipment icons follow the skin and are restored; two heroes of one class keep their own effects |
 | `test_class_files.py` | Skins keep the skeletons, effects and icons they were made for when a mod replaces the class's |
+| `test_hero_loading.py` | Heroes: files that load late, entries a save builds anew, memory the game reuses |
+| `test_town_npcs.py` | The people in town get a random look per visit, from enabled mods only |
+| `test_launcher.py` | Mistakes in the settings files, finding Proton, no hooks for an unknown build |
 | `test_hero_art.py` | Hero art files: skills, ripostes, new animations and effects, two heroes taking turns |
 | `test_monster_skins.py` | Random skins, their skeletons and effects; disabled mods are skipped |
 | `test_monster_art.py` | Reading art files; each skin's own animations, effects and offsets per skill, and ripostes |

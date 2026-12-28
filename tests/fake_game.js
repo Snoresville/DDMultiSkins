@@ -37,6 +37,7 @@ let device = null, opened = []; // files the lookup tried
 let itemIcon = null;    // handle of the only icon in the game
 const items = {};       // name -> Inventory::Item
 const overrides = {}; // sprite -> last texture folder
+let posed = {};       // sprite -> animation it was last given
 let skills = [], lastSkill = null, commonFx = [], iconHandles = [];
 let table, resourceCount = 0, createSkeleton, createState;
 
@@ -128,10 +129,10 @@ function loadFx(cls) {
   list.add(8).writePointer(handles.add(HANDLE * fx.length));
 }
 
-function newItem(amount) {
+function newItem(amount, type) {
   const m = zero(ITEM.size);
   m.writeS32(amount);
-  m.add(4).writeUtf8String("supply");
+  m.add(4).writeUtf8String(type || "supply");
   m.add(0x48).writeUtf8String("torch");
   const nil = zero(0x28); // the end node of the item's empty std::map of tags
   for (const i of [0, 8, 16]) nil.add(i).writePointer(nil);
@@ -145,6 +146,7 @@ function fillSlot(sprite, el, index, res) {
   el.writeS32(index);
   el.add(4).writeS32(GENERATION);
   el.add(8).writePointer(res);
+  if (res.isNull()) { el.add(0x10).writePointer(ptr(0)); el.add(0x18).writePointer(ptr(0)); return; } // still loading
   const skeleton = createSkeleton(res.add(0x10).readPointer());
   skeleton.add(0x68).writeS32(1); // a flip flag the hooks have to carry over
   el.add(0x10).writePointer(skeleton);
@@ -273,9 +275,18 @@ rpc.exports = {
       return writeHandle(out, p);
     }, "pointer", ["pointer", "pointer", "int", "pointer"]);
     replace("TexLoad", (out, path) => { textureLoads++; return writeHandle(out, lastTexture = path.readUtf8String()); }, "pointer", ["pointer", "pointer", "int"]);
-    replace("SetColour", (actor, i) => { actor.add(COLOUR).writeS32(i); }, "void", ["pointer", "int"]);
+    // It also gives the hero's sprite the pictures of the skin.
+    replace("SetColour", (actor, i) => {
+      actor.add(COLOUR).writeS32(i);
+      const cls = actor.add(field("Actor.class")).readPointer(), sprite = actor.add(field("Actor.sprite")).readPointer();
+      const name = Object.keys(classes).find((k) => classes[k].equals(cls));
+      if (!name || sprite.isNull() || kindOf(baseLists[name].skeletons) !== "heroes") return;
+      const folder = zero(PATH);
+      folder.writeUtf8String(getPaths(name, "ActorClass.skins")[i] + "anim/");
+      call(F.SpineOverrideAtlasTextures, "void", ["pointer", "pointer"], sprite, folder);
+    }, "void", ["pointer", "int"]);
     replace("SpineOverrideAtlasTextures", (sprite, folder) => { overrides[sprite] = folder.readUtf8String(); }, "void", ["pointer", "pointer"]);
-    replace("SpineSetAnimation", () => 1, "uint8", ["pointer", "pointer", "int", "int"]);
+    replace("SpineSetAnimation", (sprite, name) => { posed[sprite] = name.readUtf8String(); return 1; }, "uint8", ["pointer", "pointer", "int", "int"]);
     replace("MonsterSetMonsterClass", () => {}, "void", ["pointer", "pointer"]);
     // Loads the prop type's file for this one prop and builds its sprite from it.
     replace("PropSetType", (prop, type) => {
@@ -290,6 +301,8 @@ rpc.exports = {
     // ItemGetIconTexture itself is the game's own: only the lookup inside it is replaced.
     F.findIcon = ITEM.findIcon;
     replace("findIcon", (out) => { Memory.copy(out, itemIcon, 16); return out; }, "pointer", ["pointer"]);
+    replace("NoveltyVisitBuilding", () => {}, "void", ["pointer", "pointer"]);
+    replace("ProvisionOnEnterStart", () => {}, "void", ["pointer"]);
     // The shop makes a new item for what it gets back.
     // The screens that show camping skills, each for one hero.
     replace("BannerSetCurrentHero", () => {}, "void", ["pointer", "pointer", "uint"]);
@@ -425,6 +438,8 @@ rpc.exports = {
   playAnimation(name, which, anim) {
     call(F.SpineSetAnimation, "uint8", ["pointer", "pointer", "int", "int"], spriteOf(name, which), string(anim), 1, 0);
   },
+  // The animation a sprite was given since the last call, or null.
+  posed(name) { const s = spriteOf(name, "Actor.sprite"), was = posed[s] || null; delete posed[s]; return was; },
   // The picture an effect is drawn with: the one its handle remembers, or its own.
   pictures(paths) {
     return paths.map((p) => {
@@ -486,7 +501,7 @@ rpc.exports = {
     itemIcon = zero(16);
     call(F.TexLoad, "pointer", ["pointer", "pointer", "int"], itemIcon, lastString(icon), 0);
   },
-  makeItem(name, amount) { items[name] = newItem(amount); },
+  makeItem(name, amount, type) { items[name] = newItem(amount, type); },
   // The game's own functions for moving items: copy constructor, assignment, and the
   // constructor for picking up and dropping, which builds a new item from the fields.
   copyItem(from, to) { call(ITEM.copy, "pointer", ["pointer", "pointer"], items[to] = zero(ITEM.size), items[from]); },
@@ -539,6 +554,10 @@ rpc.exports = {
     const entry = table.add(resource(path).index * ENTRY + 8);
     entry.writePointer(loading ? ptr(0) : resource(path).ptr);
   },
+
+  // ---- town
+  visitBuilding(name) { call(F.NoveltyVisitBuilding, "void", ["pointer", "pointer"], ptr(1), string(name)); },
+  visitProvision() { call(F.ProvisionOnEnterStart, "void", ["pointer"], ptr(1)); },
 
   // ---- monsters and skills
   spawnMonster(name, cls) {

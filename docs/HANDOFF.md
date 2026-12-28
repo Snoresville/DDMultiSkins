@@ -16,9 +16,7 @@ Multi-skin support for DD1 with **per-skin Spine skeletons**: skins may ship the
 | Path | Contents |
 |---|---|
 | `mod/` | Prototype mod `ZZPrototype`, symlinked into the game's `mods/` folder. Extra crusader skins, monster skins and town NPC art. |
-| `frida/stage1_append_skel.js` | Appends skin-local `<skin>/anim/*.skel` paths to `ActorClass+0x5d0` at class load. |
-| `frida/hero_inplace_skins.js` | Current hero-side script: in-place SpineData rebuild per skin slot (actor sprite, panel preview). Supersedes `prefer_skin_group.js`. |
-| `frida/prefer_skin_group.js` | Previous hero-side approach (v8): identity-based skin classification and animation-lookup suppression. Superseded; kept for reference. |
+| `frida/hero_inplace_skins.js` | Current hero-side script: in-place SpineData rebuild per skin slot (actor sprite, panel preview). |
 | `frida/monster_multiskin.js` | Adds mod skins to monster classes and dresses each monster in a random one at spawn. |
 | `frida/targets.json`, `frida/targets.js` | Per-build addresses, offsets and shared helpers. |
 | `frida/research/` | Probes used to map the engine; `anim_trace.js` records every animation bind. |
@@ -267,7 +265,17 @@ Art files have not been run on Windows/Proton, only simulated against `Darkest.e
 
 ## Next steps
 
-See `docs/ROADMAP.md`. Also decide whether to delete the superseded `stage1_append_skel.js`, `prefer_skin_group.js` and `compensate_swap.js`.
+See `docs/ROADMAP.md`. The superseded `stage1_append_skel.js`, `prefer_skin_group.js` and `compensate_swap.js`, which the history below mentions, were deleted on 2026-12-28; they are in Git up to `d2a0e2c`.
+
+## Before removing a line of a hook
+
+Many lines guard against rare cases: a file that is still loading, an entry a save built anew, a sprite whose memory is reused. On 2026-12-28, 31 of them were removed one at a time from a copy, and the tests notice 30. The exception is the check for `>` in `isSharedPath` of `hero_inplace_skins.js`: Frida does not run a hook for calls made inside it, so such paths do not get there. It stays as a precaution.
+
+This found two faults: choosing the base skin while another skin's skeleton was still loading left that one queued, and the town hook could put back a picture of the previous save. Neither had been seen in the game.
+
+Checked in the game on Windows/Proton afterwards: the blacksmith and the provision shop change their looks, and three rounds through all 11 crusader skins in the character panel gave each its own skeleton. Neither fault can be provoked on purpose there, so those two fixes are only shown by the tests.
+
+A save can crash without the hooks too: one with a mod's `musketeer.info.darkest` but without the Musketeer DLC reports missing files, then "buffer too small!" (`BinaryReader::ReadString`, `0x14025164f`), and dies reading a skeleton at `0x1402507c4`. Compare with `--no-hooks --crash-log` before looking for a fault in a hook.
 
 ## Working notes
 
