@@ -41,7 +41,7 @@ Do them in this order. Step 1 decides whether the rest makes sense.
    cmd /c mklink /J "C:\Program Files (x86)\Steam\steamapps\common\DarkestDungeon\mods\ZZPrototype" "$PWD\mod"
    ```
 
-   Icons per stack need `{"item_icon_mode": "per_stack"}` in `settings.local.json`, which is not in the repository.
+   Icons per stack are the default (`item_icon_mode`).
 
 ## Step 1: the test
 

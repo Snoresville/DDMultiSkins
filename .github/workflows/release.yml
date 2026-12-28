@@ -1,0 +1,56 @@
+# Builds the downloads. A tag like v0.1.0 also makes a draft release, which nobody sees
+# until it is published by hand. Other builds are kept under "Artifacts" of the run.
+name: release
+on:
+  push:
+    branches: [packaging]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-2022, name: windows }
+          - { os: ubuntu-22.04, name: linux }  # an old one, so that it runs on older systems too
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r release/requirements.txt
+      - if: matrix.name == 'linux'
+        run: |
+          python tests/run.py
+          python release/build.py prototype
+      - run: python release/build.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          test "$TAG" = "v$(cat VERSION)"
+          awk '/^## /{n++} n==1 && !/^## /' CHANGELOG.md > notes.md
+          cat release/downloads.md >> notes.md
+          (cd dist && sha256sum *) | sed 's/^/    /' >> notes.md
+          gh release create "$TAG" dist/* --draft --title "DDMultiSkins $TAG" --notes-file notes.md

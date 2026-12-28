@@ -28,6 +28,15 @@ def touch(path, data=""):
         f.write(data)
 
 
+with open(launcher.SETTINGS_PATH, encoding="utf-8") as f:
+    shipped = json.load(f)
+for name, doc in launcher.OPTION_DOCS.items():
+    check(f"settings.json has the launcher's default and explanation of {name}",
+          [shipped.get(name), shipped["_options"][name]], [doc["default"], {k: v for k, v in doc.items() if k != "default"}])
+_, text = said(launcher.print_settings_help, {**shipped, "game_path": None, "item_icon_mode": "same_for_all"})
+check("the values in use are shown", ["item_icon_mode = same_for_all (changed, the default is per_stack)" in text,
+                                      "town_npc_reroll_mode = on_building_enter (the default)" in text], [True, True])
+
 with tempfile.TemporaryDirectory() as disk:
     # ---- settings
     launcher.SETTINGS_PATH, launcher.SETTINGS_LOCAL_PATH = disk + "/settings.json", disk + "/settings.local.json"
@@ -38,9 +47,9 @@ with tempfile.TemporaryDirectory() as disk:
 
     default = {k: v["default"] for k, v in launcher.OPTION_DOCS.items()}
     check("without settings files the defaults are used, quietly", said(launcher.load_settings), (default, ""))
-    touch(launcher.SETTINGS_PATH, json.dumps({"item_icon_mode": "per_stack", "_options": {}}))
-    check("settings.json is used", said(launcher.load_settings), ({**default, "item_icon_mode": "per_stack"}, ""))
-    check("the local file wins", settings('{"item_icon_mode": "same_for_all", "game_path": "/x"}'), ({**default, "game_path": "/x"}, ""))
+    touch(launcher.SETTINGS_PATH, json.dumps({"item_icon_mode": "same_for_all", "_options": {}}))
+    check("settings.json is used", said(launcher.load_settings), ({**default, "item_icon_mode": "same_for_all"}, ""))
+    check("the local file wins", settings('{"item_icon_mode": "per_stack", "game_path": "/x"}'), ({**default, "game_path": "/x"}, ""))
     check("a file saved by Notepad works", settings('\ufeff{"game_path": "/x"}')[0]["game_path"], "/x")
     for name in ("item_icon_mode", "town_npc_reroll_mode"):
         for wrong in ("per_stak", ["per_stack"]):
@@ -50,7 +59,7 @@ with tempfile.TemporaryDirectory() as disk:
     check("a wrong name is reported", "'item_icon_mod'" in text)
     for broken in ('{"item_icon_mode": "per_stack",}', "[1]", ""):
         got, text = settings(broken)
-        check(f"a broken file is reported: {broken!r}", [got["item_icon_mode"], "ignoring settings.local.json" in text], ["per_stack", True])
+        check(f"a broken file is reported: {broken!r}", [got["item_icon_mode"], "ignoring settings.local.json" in text], ["same_for_all", True])
 
     # ---- Proton
     main, games = disk + "/Steam/steamapps", disk + "/Games/steamapps"

@@ -4,6 +4,22 @@ Multi-skin support for Darkest Dungeon (2016, Red Hook Studios) with **per-skin 
 
 Status: **prototype works for hero and monster skins** through Frida hooks. It runs on both the native Linux version and the Windows version under Proton; see [Target](#target) for what has been tested where. Hero skins use their own skeleton per animation slot when they ship one, base skeleton otherwise, surviving save reloads and palette changes, in the world and in the character-panel preview. Monster instances select among multiple skins with per-skin skeletons rebuilt in place at spawn.
 
+## Download
+The releases on GitHub hold a program with everything inside: nothing to install, not even Python. Unpack the one for your system and read its `README.txt`:
+
+- **windows**: for the game on Windows
+- **linux**: for the Linux version, and the Windows version with Proton
+- **prototype**: the example mod in `mod/`, only for testing
+
+It keeps its settings and log in `%LOCALAPPDATA%\DDMultiSkins` or `~/.local/share/DDMultiSkins`. The rest of this page is about the source, started with `python3 launch_dd.py`.
+
+### Making a release
+1. Set the number in `VERSION` and describe the changes at the top of `CHANGELOG.md`.
+2. Push a tag with that number, such as `v0.1.0`. GitHub builds both programs, tests them and makes a draft release.
+3. Try the downloads, then publish the draft by hand.
+
+`release/build.py` builds the program for your own system, and `DDMultiSkins --self-test` checks one without the game.
+
 ## The problem
 
 In shipped DD1:
@@ -74,8 +90,8 @@ panels/icons_equip/trinket/inv_trinket+ring/<any name>.png
 - **Some curios are drawn with another one's files:** `travellers_tent_tutorial` uses `travellers_tent`. The second column of `curios/curio_props.csv` tells which, and `check_mod.py` warns about it.
 - **Campfire and log:** picked separately, when a raid starts.
 - **Item icons:** set `item_icon_mode` in `settings.json`:
-  - `same_for_all` (default): picked when the game loads the icons. Every copy of an item shows the same one.
-  - `per_stack`: every stack gets its own. A stack keeps it when it is moved or sold back to the provision shop, and stacks that are merged take the one of the stack they join. Icons are picked again when a save is loaded, and for the provision shop on every visit. Lists that only know the kind of item, such as raid rewards, show one icon for all.
+  - `same_for_all`: picked when the game loads the icons. Every copy of an item shows the same one.
+  - `per_stack` (default): every stack gets its own. A stack keeps it when it is moved or sold back to the provision shop, and stacks that are merged take the one of the stack they join. Icons are picked again when a save is loaded, and for the provision shop on every visit. Lists that only know the kind of item, such as raid rewards, show one icon for all.
 - Variants of all enabled mods are mixed.
 
 ### Random looks for the people in town
@@ -207,6 +223,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | `test_check_mod.py` | `check_mod.py`: one mistake of each kind is reported, a good mod is not |
 | `test_skin_warnings.py` | Warnings about pictures that do not fit their `.atlas` |
 | `test_frida_install.py` | A missing `frida` package is downloaded once, and a failed download is explained |
+| `test_packed.py` | The downloadable program: its own settings folder, first start, and a window that waits after an error |
 | `test_windows_launch.py` | `launch_dd.py` on Windows: finding, starting and closing the game, with a stand-in for Frida |
 | `test_windows_test.py` | `windows_test.py` names the step that fails, with a stand-in for starting the game |
 | `test_linux_mod_titles.py` | Local mod titles, with the Linux game's own `project.xml` reader |

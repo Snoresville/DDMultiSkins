@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0
+
+First release as a program: nothing to install.
+
+- Hero skins can have their own skeletons, effects, icons, guild header, camping skill icons and art file.
+- Monsters get a random skin each time they appear, with the same options.
+- Random looks for curios, the campfire, item icons and the people in town.
+- When a mod replaces a hero's skeletons, effects or icons, other mods' skins keep the ones they were made for.
+- Warnings about skins whose pictures do not fit.
+
+The program was tested with the Windows version of the game under Proton. On Windows itself only the town was tested so far, and on Linux not all of it.

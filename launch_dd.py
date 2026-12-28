@@ -18,11 +18,13 @@ import glob
 import importlib
 import re
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import threading
 import time
+import traceback
 
 
 def _import_frida():
@@ -41,7 +43,21 @@ def _import_frida():
 
 frida = _import_frida()  # need_frida() gets it when missing; check_mod.py works without
 FRIDA_VERSION = "17.32.1"  # the one the hooks were tested with
-REPO = os.path.dirname(os.path.abspath(__file__))
+PACKED = getattr(sys, "frozen", False)  # the downloaded program, made by release/build.py
+
+
+def _own_folder():
+    """Where the program keeps settings, logs and downloads. It stays when the program is replaced."""
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return os.path.join(base, "DDMultiSkins")
+
+
+# What the program brings along. Packed, that is a temporary folder which is gone afterwards.
+REPO = os.path.join(sys._MEIPASS, "app") if PACKED else os.path.dirname(os.path.abspath(__file__))
+OWN = _own_folder() if PACKED else REPO
 HOOKS = [
     os.path.join(REPO, "frida", "hero_inplace_skins.js"),
     os.path.join(REPO, "frida", "monster_multiskin.js"),
@@ -49,14 +65,15 @@ HOOKS = [
     os.path.join(REPO, "frida", "random_variants.js"),
     os.path.join(REPO, "frida", "linux_mod_titles.js"),
 ]
-LOG_PATH = os.path.join(REPO, "logs", "launcher.log")
+LOG_DIR = os.path.join(OWN, "logs")
+LOG_PATH = os.path.join(LOG_DIR, "launcher.log")
 SETTINGS_PATH = os.path.join(REPO, "settings.json")
-SETTINGS_LOCAL_PATH = os.path.join(REPO, "settings.local.json")
+SETTINGS_LOCAL_PATH = os.path.join(OWN, "settings.json" if PACKED else "settings.local.json")
 TARGETS_PATH = os.path.join(REPO, "frida", "targets.json")
 TARGETS_JS = os.path.join(REPO, "frida", "targets.js")
 CLASS_FILES_JS = os.path.join(REPO, "frida", "class_files.js")
 SKIN_ART_JS = os.path.join(REPO, "frida", "skin_art.js")
-TOOLS_DIR = os.path.join(REPO, "tools")
+TOOLS_DIR = os.path.join(OWN, "tools")
 GADGET_PORT = 27043
 GADGET_PORT_COUNT = 32
 
@@ -71,15 +88,15 @@ OPTION_DOCS = {
         },
     },
     "item_icon_mode": {
-        "default": "same_for_all",
+        "default": "per_stack",
         "values": {
-            "same_for_all": "Every copy of an item shows the same icon, picked when a save is loaded (default).",
-            "per_stack": "Every stack gets its own icon. Merged stacks take the icon of the one they join. Icons are picked again when a save is loaded.",
+            "same_for_all": "Every copy of an item shows the same icon, picked when a save is loaded.",
+            "per_stack": "Every stack gets its own icon. Merged stacks take the icon of the one they join. Icons are picked again when a save is loaded (default).",
         },
     },
     "game_path": {
         "default": None,
-        "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) loads mod/ content plus the hooks enabled for it in frida/targets.json.",
+        "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; when running from the source, put it in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) loads mod/ content plus the hooks enabled for it in frida/targets.json.",
     },
 }
 
@@ -92,6 +109,7 @@ STEAM_LIBRARY_CANDIDATES = [
 
 ON_WINDOWS = sys.platform == "win32"
 _stop = False
+_unread = False  # something was printed that the player should see before the window closes
 _seen_skins = set()  # skin folders the hooks reported in use, e.g. heroes/crusader/crusader_A
 
 
@@ -265,7 +283,17 @@ def check_skin_maps(game_dir):
     return result
 
 
+def _version():
+    try:
+        with open(os.path.join(REPO, "VERSION"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return "?"
+
+
 def _print_block(lines):
+    global _unread
+    _unread = True
     text = "\n".join(["", "=" * 78] + lines + ["=" * 78, ""])
     print("\033[1;33m" + text + "\033[0m" if sys.stdout.isatty() else text, flush=True)
     _log(text)
@@ -471,7 +499,7 @@ def mod_variants(root):
     return {"props": props, "images": images}
 
 
-def discover_variants(game_dir, icons="same_for_all"):
+def discover_variants(game_dir, icons):
     """Random variants of every installed mod. The hook skips those of disabled mods."""
     found = {"props": {}, "images": {}}
     for root in mod_roots(game_dir):
@@ -500,16 +528,28 @@ def _read_json(path):
     return {}
 
 
-def print_settings_help():
-    """Display the valid values and a short description for every setting."""
+def print_settings_help(settings):
+    """Display every setting: the value in use, the valid ones and a short description."""
     print("[launcher] settings options:", flush=True)
     for name, doc in OPTION_DOCS.items():
-        print(f"[launcher]   {name} (default: {doc['default']})", flush=True)
+        note = "the default" if settings[name] == doc["default"] else f"changed, the default is {doc['default']}"
+        line = f"[launcher]   {name} = {settings[name]} ({note})"
+        print(line, flush=True)
+        _log(line)
         if "values" in doc:
             for value, desc in doc["values"].items():
                 print(f"[launcher]     - {value}: {desc}", flush=True)
         elif "description" in doc:
             print(f"[launcher]     {doc['description']}", flush=True)
+
+
+def _first_settings():
+    """Only the explanations: a copy of the defaults would keep a later version from changing them."""
+    import json
+    with open(SETTINGS_LOCAL_PATH, "w", encoding="utf-8") as f:
+        json.dump({"_help": "Write a setting you want to change above this line, "
+                            "such as  \"item_icon_mode\": \"same_for_all\",  with the comma. What is missing stays default.",
+                   "_options": {name: doc.get("values") or doc["description"] for name, doc in OPTION_DOCS.items()}}, f, indent=2)
 
 
 def load_settings():
@@ -581,9 +621,8 @@ def resolve_game_path(settings):
         if found:
             return found
     print("[launcher] ERROR: could not find a Darkest Dungeon executable.", flush=True)
-    print("[launcher] Set \"game_path\" in settings.local.json (git-ignored) to the "
-          "game application, or set DD_GAME_PATH.", flush=True)
-    print("[launcher] See settings.local.json.example for the expected format.", flush=True)
+    print(f"[launcher] Set \"game_path\" in {SETTINGS_LOCAL_PATH} to the full path of Darkest.exe or "
+          "darkest.bin.x86_64, or set DD_GAME_PATH. In a path on Windows, write \\\\ for each \\.", flush=True)
     return None
 
 
@@ -657,6 +696,10 @@ def ensure_linux_gadget():
     so = os.path.join(TOOLS_DIR, f"frida-gadget-{ver}-linux-x86_64.so")
     cfg = so[:-3] + ".config"
     os.makedirs(TOOLS_DIR, exist_ok=True)
+    packed = os.path.join(REPO, "tools", os.path.basename(so))
+    if not os.path.isfile(so) and os.path.isfile(packed):
+        shutil.copyfile(packed, so + ".part")
+        os.replace(so + ".part", so)
     if not os.path.isfile(so):
         url = (f"https://github.com/frida/frida/releases/download/{ver}/"
                f"frida-gadget-{ver}-linux-x86_64.so.xz")
@@ -664,8 +707,9 @@ def ensure_linux_gadget():
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
                 raw = r.read()
-            with open(so, "wb") as f:
+            with open(so + ".part", "wb") as f:  # half a file must not be taken for a whole one
                 f.write(lzma.decompress(raw))
+            os.replace(so + ".part", so)
         except Exception as e:
             print(f"[launcher] ERROR: failed to download Frida Gadget: {e}", flush=True)
             return None
@@ -816,7 +860,7 @@ def hook_prefix(target, profile):
 def hook_source(path, target, profile):
     import json
     prefix = hook_prefix(target, profile)
-    prefix += "const DD_LOG_DIR = " + json.dumps(os.path.join(REPO, "logs")) + ";\n"
+    prefix += "const DD_LOG_DIR = " + json.dumps(LOG_DIR) + ";\n"
     source = open(path, "r", encoding="utf-8").read()
     if "makeSkinArt(" in source:
         prefix += open(SKIN_ART_JS, "r", encoding="utf-8").read() + "\n"
@@ -872,13 +916,13 @@ def find_game_gadget(profile):
 def load_hooks(session, target, game, game_dir, settings, args):
     """Load every hook that is enabled for this build, and send each what the mods contain."""
     if args.no_hooks:
+        _print_block(["  THE HOOKS ARE OFF (--no-hooks): skins with their own skeletons look stretched or",
+                      "  scrambled, and random looks do not appear."])
         return
     profile = load_target_profile(target)
     if not (game and matches_profile(game, profile)):  # the addresses would point anywhere
-        line = (f"[launcher] WARNING: this is not the {profile.get('binary_name')} that frida/targets.json was mapped from "
-                "(did the game update?). It runs without the hooks, so skins only change pictures")
-        print(line, flush=True)
-        _log(line)
+        _print_block([f"  WARNING: this {profile.get('binary_name')} is another version than the one this program knows",
+                      "  (did the game update?). It runs without the hooks, so skins only change pictures."])
         return
     skins, hero_art = discover_monster_skins(game_dir), discover_hero_art(game_dir)
     variants = discover_variants(game_dir, settings["item_icon_mode"])
@@ -905,9 +949,7 @@ def load_hooks(session, target, game, game_dir, settings, args):
                 "variants": npc_variants, "paths": npc_paths, "mode": settings["town_npc_reroll_mode"]}})
             print(f"[launcher] loaded {name} ({target} profile)", flush=True)
         except Exception as e:
-            line = f"[launcher] hook error loading {name}: {e}"
-            print(line, flush=True)
-            _log(line)
+            _print_block([f"  [launcher] hook error loading {name}: {e}"])
 
 
 def run_proton_with_gadget(game, game_dir, settings, args):
@@ -931,7 +973,7 @@ def run_proton_with_gadget(game, game_dir, settings, args):
     if args.crash_log:
         # Wine traces every exception with its address, registers and stack walk.
         env["WINEDEBUG"] = "-all,+seh,+loaddll"
-        wine_log = os.path.join(REPO, "logs", "wine_crash.log")
+        wine_log = os.path.join(LOG_DIR, "wine_crash.log")
         os.makedirs(os.path.dirname(wine_log), exist_ok=True)
         print(f"[launcher] recording Wine exceptions to {wine_log}", flush=True)
     env["LD_PRELOAD"] = gadget
@@ -1050,24 +1092,63 @@ def run(args, settings, game, game_dir):
     return 0
 
 
+def self_test():
+    """Everything the program needs, short of the game: run on every release that is built."""
+    print(f"DDMultiSkins {_version()}, Frida {frida.__version__}, files in {REPO}, own folder {OWN}")
+    for target in ("linux", "windows"):
+        profile = load_target_profile(target)
+        for path in HOOKS:
+            assert len(hook_source(path, target, profile)) > 1000, path
+    if sys.platform.startswith("linux"):
+        assert ensure_linux_gadget()
+    # Hook a harmless program, which waits for a line of input.
+    child = subprocess.Popen(["cmd.exe", "/c", "set /p x="] if ON_WINDOWS else ["cat"],
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+    try:
+        time.sleep(1)
+        session = frida.attach(child.pid)
+        script = session.create_script("rpc.exports = { pid: () => Process.id };")
+        script.load()
+        assert script.exports_sync.pid() == child.pid
+        session.detach()
+    finally:
+        child.kill()
+        child.wait()
+    print("SELF-TEST PASSED")
+    return 0
+
+
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(prog="DDMultiSkins" if PACKED else None)
+    ap.add_argument("--version", action="version", version=f"DDMultiSkins {_version()}")
+    ap.add_argument("--self-test", action="store_true", help="check that the program itself works, without the game")
     ap.add_argument("--attach", type=int, metavar="PID", help="attach to a running game instead of spawning")
     ap.add_argument("--no-hooks", action="store_true", help="spawn without loading the hook scripts")
     ap.add_argument("--leave-game", action="store_true", help="keep the game running when the launcher stops")
     ap.add_argument("--crash-log", action="store_true",
-                    help="record Wine exceptions to logs/wine_crash.log (Windows build)")
+                    help="record Wine exceptions to logs/wine_crash.log (Windows build on Linux)")
     ap.add_argument("--probe", type=os.path.abspath, metavar="JS",
                     help="also load a research script, e.g. frida/research/hero_layout_probe.js")
     args = ap.parse_args()
     if not need_frida():
         return 1
+    if args.self_test:
+        return self_test()
+    print(f"[launcher] DDMultiSkins {_version()}", flush=True)
+    if PACKED:
+        os.makedirs(OWN, exist_ok=True)
+        if not os.path.exists(SETTINGS_LOCAL_PATH):
+            _first_settings()
+        print("[launcher] Keep this window open while you play. Closing it switches the hooks off.\n"
+              f"[launcher] settings: {SETTINGS_LOCAL_PATH}\n[launcher] log: {LOG_PATH}", flush=True)
+    _log(f"[launcher] DDMultiSkins {_version()} started {time.strftime('%Y-%m-%d %H:%M:%S')}: "
+         + (" ".join(sys.argv[1:]) or "no options"))
 
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)
 
     settings = load_settings()
-    print_settings_help()
+    print_settings_help(settings)
 
     game = resolve_game_path(settings)
     if game is not None:
@@ -1079,12 +1160,60 @@ def main():
             return 1
 
     skins = [] if args.no_hooks or game is None else check_skin_maps(game_dir)
+    global _unread
     print_skin_summary(skins)
+    _unread = False  # this one stays readable while the game runs
     try:
         return run(args, settings, game, game_dir)
     finally:
         print_seen_skin_warnings(skins)
 
 
+TERMINALS = (("konsole", "-e"), ("gnome-terminal", "--"), ("ptyxis", "--"), ("kgx", "-e"), ("xfce4-terminal", "-x"),
+             ("kitty",), ("alacritty", "-e"), ("foot",), ("xterm", "-e"))
+
+
+def _open_terminal():
+    """On Linux a double click gives no window: start again inside one. False if there is none."""
+    for name, *option in TERMINALS:
+        if shutil.which(name):
+            subprocess.Popen([name, *option, sys.executable, *sys.argv[1:]], start_new_session=True,
+                             env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+            return True
+    return False
+
+
+def start():
+    """main(), but the player gets to read what went wrong before the window closes."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")  # a skin's name the window has no letters for
+    if ON_WINDOWS:
+        os.system("")  # makes older windows understand colours
+    if not PACKED:
+        return main()
+    if not ON_WINDOWS:
+        # The program's own libraries are not for the game or Steam's tools.
+        before = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+        os.environ.pop("LD_LIBRARY_PATH", None)
+        if before:
+            os.environ["LD_LIBRARY_PATH"] = before
+        if not sys.stdout.isatty() and not sys.argv[1:] and _open_terminal():
+            return 0
+    try:
+        code = main()
+    except Exception:
+        code = 1
+        text = traceback.format_exc()
+        print(text + f"\n[launcher] ERROR: this should not happen. Please report it with {LOG_PATH}", flush=True)
+        _log(text)
+    if (code or _unread) and sys.stdin and sys.stdin.isatty():
+        try:
+            input("\nPress Enter to close this window.")
+        except (EOFError, KeyboardInterrupt):
+            pass
+    return code
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(start())

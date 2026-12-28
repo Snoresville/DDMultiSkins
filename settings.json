@@ -1,6 +1,6 @@
 {
   "town_npc_reroll_mode": "on_building_enter",
-  "item_icon_mode": "same_for_all",
+  "item_icon_mode": "per_stack",
   "_options": {
     "town_npc_reroll_mode": {
       "values": {
@@ -11,12 +11,12 @@
     },
     "item_icon_mode": {
       "values": {
-        "same_for_all": "Every copy of an item shows the same icon, picked when a save is loaded (default).",
-        "per_stack": "Every stack gets its own icon. Merged stacks take the icon of the one they join. Icons are picked again when a save is loaded."
+        "same_for_all": "Every copy of an item shows the same icon, picked when a save is loaded.",
+        "per_stack": "Every stack gets its own icon. Merged stacks take the icon of the one they join. Icons are picked again when a save is loaded (default)."
       }
     },
     "game_path": {
-      "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; put machine-specific overrides in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) loads mod/ content plus the hooks enabled for it in frida/targets.json."
+      "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; when running from the source, put it in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) loads mod/ content plus the hooks enabled for it in frida/targets.json."
     }
   }
 }

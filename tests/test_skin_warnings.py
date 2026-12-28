@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as steam:
 
     launcher.resolve_game_path = lambda settings: game_dir + "/_linux/darkest.bin.x86_64"
     launcher.game_dir_for = lambda game: game_dir
-    launcher.print_settings_help = lambda: None
+    launcher.print_settings_help = lambda *a: None
     launcher.run = fake_run
     sys.argv = ["launch_dd.py"]
     text = output(launcher.main)

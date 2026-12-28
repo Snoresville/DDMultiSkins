@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as steam:
         for path in paths:
             os.makedirs(os.path.dirname(f"{game_dir}/mods/{mod}/{path}"), exist_ok=True)
             open(f"{game_dir}/mods/{mod}/{path}", "w").close()
-    variants = launcher.discover_variants(game_dir)
+    variants = launcher.discover_variants(game_dir, "same_for_all")
     per_stack = launcher.discover_variants(game_dir, "per_stack")
 OFF = [CURIOS + "chest/off", CURIOS + "urn/off"]
 check("prop variants of all mods are found", variants["props"], {CHEST: [OFF[0], GOLD, OLD, RED], URN: [OFF[1]]})

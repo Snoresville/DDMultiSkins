@@ -21,7 +21,7 @@
 - [ ] Handle hero skins with animation sets that differ from the base.
 - [x] Port to the Windows/Proton build.
 - [x] Start and hook the game on Windows itself (`windows_test.py`).
-- [ ] Test `launch_dd.py` on Windows itself, then package it as an `.exe` (`docs/WINDOWS.md`).
+- [ ] Test the packaged program (`release/build.py`) in the game: on Linux with Proton, and on Windows itself.
 - [x] Let skins keep the skeletons they were drawn for when a mod replaces the class's (`frida/class_files.js`).
 - [x] The same for effects, icons and the guild header.
 - [x] Test that in the game on Windows/Proton.
