@@ -222,6 +222,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | `test_check_mod.py` | `check_mod.py`: one mistake of each kind is reported, a good mod is not |
 | `test_skin_warnings.py` | Warnings about pictures that do not fit their `.atlas` |
 | `test_frida_install.py` | A missing `frida` package is downloaded once, and a failed download is explained |
+| `test_demo_skin.py` | The example skin's skeletons can be read by the game and match their pictures |
 | `test_packed.py` | The downloadable program: its own settings folder, first start, and a window that waits after an error |
 | `test_windows_launch.py` | `launch_dd.py` on Windows: finding, starting and closing the game, with a stand-in for Frida |
 | `test_windows_test.py` | `windows_test.py` names the step that fails, with a stand-in for starting the game |
