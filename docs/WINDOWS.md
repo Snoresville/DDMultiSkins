@@ -1,6 +1,6 @@
 # Handoff: running on Windows itself
 
-Written on Linux on 2026-12-27. **Step 1 passed on Windows, step 2 is written but has not run there yet.** `docs/HANDOFF.md` has the engine facts and applies to Windows too; this file only covers what is different.
+Written on Linux on 2026-12-27. **Step 1 passed on Windows, step 2 works in the character panel, fights are not tested yet.** `docs/HANDOFF.md` has the engine facts and applies to Windows too; this file only covers what is different.
 
 ## Goal
 
@@ -19,7 +19,9 @@ Do them in this order. Step 1 decides whether the rest makes sense.
 
 **Result of step 1**, 2026-12-27, a friend's PC: Windows 10 (10.0.19044), Python 3.14.3, game in a library on another drive, no options. All steps passed. The game started frozen, `random_variants.js` loaded before it ran, 4068 pictures were loaded and it stayed alive for the 60 seconds. It was mapped at `0x7ff610d60000`, so relocating the addresses works. The hero, monster and town hooks were not part of that run.
 
-**Not known:** the other hooks on Windows, and what antivirus programs say about a packaged `.exe`.
+**First run of `launch_dd.py`**, 2026-12-28, the same PC, with Workshop mods and one local mod: all four hooks loaded, no errors. Eight skins of the vestal and plague doctor got the original skeletons back from mods that replace them (`frida/class_files.js`), in the character panel. The log has no raid and no town building.
+
+**Not known:** fights, effects and town characters on Windows, and what antivirus programs say about a packaged `.exe`.
 
 `docs/HANDOFF.md` lists a DLL proxy and a patched exe as failed. Those failed **under Wine**, and say nothing about Windows.
 

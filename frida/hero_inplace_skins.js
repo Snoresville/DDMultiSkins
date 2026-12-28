@@ -40,7 +40,10 @@ recv("hero_skins", function (m) {
   dbg({ m: "heroArtSkins", counts });
 });
 const skinArt = enabled("art") ? makeSkinArt("heroes", spine, () => artSkins, (o) => dbg(o)) : null;
-const classSkeleton = makeClassSkeletons("heroes", fileExists, (o) => dbg(o));
+const classFiles = makeClassFiles("heroes", fileExists, (path) => {
+  const handle = currentHandleBuf(path, "png"), res = handle ? GetRes(rm(), handle) : ptr(0);
+  return { handle, res: res.isNull() ? null : res };
+}, (o) => dbg(o));
 function rm() { return T.g("ResourceManager").readPointer(); }
 
 const PANEL_MAX_STATES = 6;
@@ -51,9 +54,15 @@ const clsByClass = {};       // className -> ActorClass pointer
 const classRootPaths = {};  // class-root shared resource paths (fx .skel, icons_equip, ability pngs, guild header) -> kind
 const originals = {};     // spriteKey:slot -> { res, id, rootBytes, skel }
 const pending = [];       // { sprite, slot, handle, path, flip }
-let dbgCount = 0;
+const dbgCounts = {};    // kind of message -> times logged
+// Limited per kind, so that browsing skins in town does not use up the log for the raid.
 // Errors and skin changes are always logged: a crash report needs the last skin worn.
-function dbg(o) { if (dbgCount < 600 || o.m === "variation" || /err/i.test(Object.keys(o).join() + o.m)) { dbgCount++; try { send(o); } catch (e) {} } }
+function dbg(o) {
+  const kind = o.m || o.step || Object.keys(o)[0];
+  dbgCounts[kind] = (dbgCounts[kind] || 0) + 1;
+  if (dbgCounts[kind] > 300 && kind !== "variation" && !/err/i.test(Object.keys(o).join() + o.m)) return;
+  try { send(o); } catch (e) {}
+}
 
 // Not cached: enabled mods differ between saves, so the answer can change.
 function fileExists(path) {
@@ -120,12 +129,15 @@ function swapOneResource(path, clsName, rel, root, handles, origRes, kind, mgr) 
     if (!entry) return false;
     const resPtr = entry.add(0x8);
     if (!(path in origRes)) origRes[path] = resPtr.readPointer().toString();
-    const skinPath = normRoot(root) + "/" + rel;
+    let skinPath = normRoot(root) + "/" + rel;
     let skinRes = null;
-    if (fileExists(skinPath)) {
+    const own = fileExists(skinPath);
+    if (!own) skinPath = classFiles.shared(path, normRoot(root)) || skinPath;
+    if (own || skinPath[0] === ">") {
       const hSkin = currentHandleBuf(skinPath, kind);
       if (hSkin) {
         try { skinRes = GetRes(mgr, hSkin); } catch (e) {}
+        if (skinRes && !skinRes.isNull() && !classFiles.paint(skinPath, skinRes)) skinRes = null;
       }
     }
     const target = (skinRes && !skinRes.isNull()) ? skinRes : ptr(origRes[path]);
@@ -191,6 +203,7 @@ if (enabled("camping")) {
 // Skin folders are not shared, and anim/ is handled per sprite: swapping it here
 // would hand the selected skin's skeletons to every other hero of the class.
 function isSharedPath(path) {
+  if (path[0] === ">") return false; // one mod's file, asked for by this script
   const m = splitClassPath("heroes", path);
   return m !== null && /^((fx|icons_equip)\/)?[^\/]+$/.test(m.rel);
 }
@@ -253,16 +266,20 @@ function dressHeroFx(sprite) {
     } catch (e) { delete heroFx[key]; continue; } // the hero is gone
     if (h.skels === slotSkeletons(sprite)) return;
     h.skels = slotSkeletons(sprite); // a sprite that fails is not retried every frame
+    const files = {}; // effect -> the skin's or mod's file, or "waiting" for its picture
     const changed = spine.dressFx(sprite, h.cls, (path) => {
       const m = splitClassPath("heroes", path);
       // By name: another skin may have added this effect to the class.
-      const skinPath = m && h.root ? normRoot(h.root) + "/fx/" + path.substring(path.lastIndexOf("/") + 1) : null;
-      if (!skinPath || !fileExists(skinPath)) return classFx(path);
-      const handle = currentHandleBuf(skinPath, "skel");
-      return { handle, res: GetRes(rm(), handle) };
+      let skinPath = m && h.root ? normRoot(h.root) + "/fx/" + path.substring(path.lastIndexOf("/") + 1) : null;
+      if (skinPath && !fileExists(skinPath)) skinPath = classFiles.shared(path, normRoot(h.root));
+      if (!skinPath) return classFx(path);
+      const handle = currentHandleBuf(skinPath, "skel"), res = GetRes(rm(), handle);
+      const ready = res.isNull() || classFiles.paint(skinPath, res);
+      files[path.substring(path.lastIndexOf("/") + 1)] = res.isNull() ? "missing" : ready ? skinPath : "waiting";
+      return ready ? { handle, res } : classFx(path);
     });
     h.skels = slotSkeletons(sprite);
-    dbg({ m: "heroFx", cls: h.name, root: h.root, changed });
+    dbg({ m: "heroFx", cls: h.name, root: h.root, changed, files });
     return;
   }
 }
@@ -323,7 +340,7 @@ function dropSlot(sprite, slot) {
   }
 }
 // Queue a rebuild for every slot of an actor sprite whose base skeleton has a
-// matching file in the selected skin, or that another mod replaced (class_skeletons.js). Slots previously rebuilt go back to base
+// matching file in the selected skin, or that another mod replaced (class_files.js). Slots previously rebuilt go back to base
 // when the selected skin has no file for them.
 function queueActor(cls, sprite, index) {
   const root = skinRootAt(cls, index);
@@ -337,7 +354,7 @@ function queueActor(cls, sprite, index) {
     if (animRoot) {
       const skinPath = animRoot + basename;
       if (fileExists(skinPath)) { queue(sprite, i, skinPath, false); continue; }
-      const right = classSkeleton(base, normRoot(root));
+      const right = classFiles.skeleton(base, normRoot(root));
       if (right) { queue(sprite, i, right, false); continue; }
     }
     queueRestore(sprite, i);
@@ -538,7 +555,7 @@ if (enabled("panel")) Interceptor.attach(T.fn("SpineOverrideAtlasTextures"), { /
       const animRoot = root + "/anim/";
       const idle = animRoot + clsName + ".sprite.idle.skel";
       const exists = fileExists(idle);
-      const right = exists ? idle : classSkeleton("heroes/" + clsName + "/anim/" + clsName + ".sprite.idle.skel", root);
+      const right = exists ? idle : classFiles.skeleton("heroes/" + clsName + "/anim/" + clsName + ".sprite.idle.skel", root);
       if (right) queue(sprite, 0, right, true);
       else queueRestore(sprite, 0);
       const applied = flushPending(sprite);

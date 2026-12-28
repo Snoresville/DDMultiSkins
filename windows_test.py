@@ -157,7 +157,7 @@ class Test:
         for kind, payload in (
                 ("skins", launcher.discover_monster_skins(game_dir)),
                 ("hero_skins", launcher.discover_hero_art(game_dir)),
-                ("skeletons", launcher.discover_skeleton_sources(game_dir)),
+                ("class_files", launcher.discover_class_files(game_dir)),
                 ("variants", launcher.discover_variants(game_dir, settings["item_icon_mode"])),
                 ("town_npcs", {"variants": variants, "paths": paths, "mode": settings["town_npc_reroll_mode"]})):
             script.post({"type": kind, "payload": payload})

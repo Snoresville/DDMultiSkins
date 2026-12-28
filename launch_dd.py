@@ -54,7 +54,7 @@ SETTINGS_PATH = os.path.join(REPO, "settings.json")
 SETTINGS_LOCAL_PATH = os.path.join(REPO, "settings.local.json")
 TARGETS_PATH = os.path.join(REPO, "frida", "targets.json")
 TARGETS_JS = os.path.join(REPO, "frida", "targets.js")
-CLASS_SKELETONS_JS = os.path.join(REPO, "frida", "class_skeletons.js")
+CLASS_FILES_JS = os.path.join(REPO, "frida", "class_files.js")
 SKIN_ART_JS = os.path.join(REPO, "frida", "skin_art.js")
 TOOLS_DIR = os.path.join(REPO, "tools")
 GADGET_PORT = 27043
@@ -403,13 +403,15 @@ def discover_hero_art(game_dir):
     return found
 
 
-def discover_skeleton_sources(game_dir):
-    """Whose skeletons a skin was drawn for, when its own mod does not say.
+def discover_class_files(game_dir):
+    """What class_files.js needs to find the files of a class that belong to a skin:
 
-    Only for classes whose skeletons some mod replaces: {class: {"<mod>/<skin>": source}},
-    where source is "" for the game or the folder name of a mod. A picture fits the map
-    it was drawn for, so the source is the one that fits most of the skin's pictures.
-    A skin that fits none for at least half of them is left out.
+    owners: {class: [mod, ...]}, the mods with skins or skeletons for it.
+    sources: {class: {"<mod>/<skin>": source}}, whose skeletons a skin was drawn for when
+    its own mod does not say. Only for classes whose skeletons some mod replaces. The
+    source is "" for the game or the folder name of a mod. A picture fits the map it was
+    drawn for, so it is the one that fits most of the skin's pictures, or None when no one
+    fits at least half of them.
     """
     def maps(roots, cls):
         found = {}
@@ -420,10 +422,15 @@ def discover_skeleton_sources(game_dir):
         return found
 
     mods, game = {os.path.basename(root): root for root in reversed(mod_roots(game_dir))}, data_roots(game_dir)
-    replaced = {}
+    replaced, owners = {}, {}
     for name, root in mods.items():
+        skins = glob.glob(os.path.join(glob.escape(root), "heroes", "*", "*", "anim", "*.png"))
+        for cls in {p.split(os.sep)[-4] for p in skins}:
+            owners.setdefault(cls, []).append(name)
         for cls in {p.split(os.sep)[-3] for p in glob.glob(os.path.join(glob.escape(root), "heroes", "*", "anim", "*.skel"))}:
             replaced.setdefault(cls, {})[name] = maps([root], cls)
+            if name not in owners.setdefault(cls, []):
+                owners[cls].append(name)
     result = {}
     for cls, by_mod in replaced.items():
         sources = {"": maps(game, cls), **by_mod}  # the game's first: it wins a tie
@@ -435,9 +442,10 @@ def discover_skeleton_sources(game_dir):
                 score = {source: (sum(bool(m.get(k)) and _fits(v, m[k]) for k, v in pictures.items()),
                                   sum(m.get(k) == v for k, v in pictures.items())) for source, m in sources.items()}
                 best = max(score, key=score.get)
-                if score[best][0] * 2 >= max(1, len(pictures)):
-                    result.setdefault(cls, {})[name + "/" + os.path.basename(os.path.dirname(anim))] = best
-    return result
+                if pictures:
+                    result.setdefault(cls, {})[name + "/" + os.path.basename(os.path.dirname(anim))] = \
+                        best if score[best][0] * 2 >= len(pictures) else None
+    return {"sources": result, "owners": owners}
 
 
 def mod_variants(root):
@@ -809,8 +817,8 @@ def hook_source(path, target, profile):
     source = open(path, "r", encoding="utf-8").read()
     if "makeSkinArt(" in source:
         prefix += open(SKIN_ART_JS, "r", encoding="utf-8").read() + "\n"
-    if "makeClassSkeletons(" in source:
-        prefix += open(CLASS_SKELETONS_JS, "r", encoding="utf-8").read() + "\n"
+    if "makeClassFiles(" in source:
+        prefix += open(CLASS_FILES_JS, "r", encoding="utf-8").read() + "\n"
     if os.path.basename(path) == "town_npc_randomizer.js":
         settings = load_settings()
         cfg = ("var TOWN_NPC_VARIANTS = " + json.dumps(discover_town_npc_variants()[0]) + ";\n"
@@ -876,7 +884,7 @@ def load_hooks(session, target, game, game_dir, settings, args):
     skins, hero_art = discover_monster_skins(game_dir), discover_hero_art(game_dir)
     variants = discover_variants(game_dir, settings["item_icon_mode"])
     npc_variants, npc_paths = discover_town_npc_variants()
-    skeletons = discover_skeleton_sources(game_dir)
+    class_files = discover_class_files(game_dir)
     print(f"[launcher] found monster skins for {len(skins)} classes, {sum(map(len, hero_art.values()))} hero skins "
           f"with their own art file, random variants for {len(variants['props'])} props and "
           f"{len(variants['images'])} pictures, town NPC variants: {npc_variants}", flush=True)
@@ -892,7 +900,7 @@ def load_hooks(session, target, game, game_dir, settings, args):
             script.load()
             script.post({"type": "skins", "payload": skins})
             script.post({"type": "hero_skins", "payload": hero_art})
-            script.post({"type": "skeletons", "payload": skeletons})
+            script.post({"type": "class_files", "payload": class_files})
             script.post({"type": "variants", "payload": variants})
             script.post({"type": "town_npcs", "payload": {
                 "variants": npc_variants, "paths": npc_paths, "mode": settings["town_npc_reroll_mode"]}})

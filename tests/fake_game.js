@@ -94,6 +94,13 @@ function resource(path) {
   data.add(0x20).writePointer(bones);
   res.add(0x10).writePointer(data);
   res.add(0x18).writePointer(zero(0x18));
+  if (path.endsWith(".skel")) { // the atlas: one page, with its picture's path and handle
+    const atlas = zero(8), page = zero(0x40), texture = zero(0x110);
+    texture.writeUtf8String(path.replace(/skel$/, "png"));
+    page.add(0x28).writePointer(texture);
+    atlas.writePointer(page);
+    res.add(8).writePointer(atlas);
+  }
   const index = resourceCount++, entry = table.add(index * ENTRY);
   entry.writeS32(index);
   entry.add(8).writePointer(res);
@@ -417,6 +424,13 @@ rpc.exports = {
   },
   playAnimation(name, which, anim) {
     call(F.SpineSetAnimation, "uint8", ["pointer", "pointer", "int", "int"], spriteOf(name, which), string(anim), 1, 0);
+  },
+  // The picture an effect is drawn with: the one its handle remembers, or its own.
+  pictures(paths) {
+    return paths.map((p) => {
+      const texture = resource(p).ptr.add(8).readPointer().readPointer().add(0x28).readPointer(), res = texture.add(0x108).readPointer();
+      return res.isNull() ? texture.readUtf8String() : pathOf(res);
+    });
   },
   // Point a slot at another slot's resource without rebuilding its skeleton.
   breakFirstSlot(name) {

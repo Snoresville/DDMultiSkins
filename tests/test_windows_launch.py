@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory() as disk:
           sorted(launcher.load_target_profile("windows")["enabled_hooks"]))
     check("they get the Windows addresses", ['DD_TARGET = "windows";' in device.session.source,
                                              'DD_TARGET = "linux";' in device.session.source], [True, False])
-    check("and what the mods contain", set(device.session.posted), {"skins", "hero_skins", "variants", "town_npcs", "skeletons"})
+    check("and what the mods contain", set(device.session.posted), {"skins", "hero_skins", "variants", "town_npcs", "class_files"})
 
     code, log, text = start(Device(closes=False))
     check("Ctrl+C asks the game to close, without force", log[-1], ("taskkill", "/PID", "42"))
