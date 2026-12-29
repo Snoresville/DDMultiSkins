@@ -48,10 +48,8 @@ const classFiles = makeClassFiles("heroes", fileExists, (path) => {
 function rm() { return T.g("ResourceManager").readPointer(); }
 
 const PANEL_MAX_STATES = 6;
-const heroClasses = {};   // ActorClass ptr -> true
 let inSetColour = 0;       // > 0 while Actor::SetColourVariation runs
 const curSkinRootByClass = {}; // className -> skin root path (or null)
-const clsByClass = {};       // className -> ActorClass pointer
 const classRootPaths = {};  // class-root shared resource paths (fx .skel, icons_equip, ability pngs, guild header) -> kind
 const originals = {};     // spriteKey:slot -> { res, id, rootBytes, skel }
 const pending = [];       // { sprite, slot, handle, path, flip }
@@ -263,7 +261,7 @@ function dressHeroFx(sprite) {
     const h = heroFx[key];
     try {
       if (!h.actor.add(T.off("Actor.spriteFx")).readPointer().equals(sprite)) continue;
-      if (!h.actor.add(T.off("Actor.class")).readPointer().equals(h.cls)) { delete heroFx[key]; continue; }
+      if (!h.actor.add(T.off("Actor.class")).readPointer().equals(h.cls) || !isHeroClass(h.cls)) { delete heroFx[key]; continue; }
     } catch (e) { delete heroFx[key]; continue; } // the hero is gone
     if (h.skels === slotSkeletons(sprite)) return;
     h.skels = slotSkeletons(sprite); // a sprite that fails is not retried every frame
@@ -292,19 +290,17 @@ function stateCount(sprite) {
   const end = sprite.add(0x28).readPointer();
   return { begin, count: end.sub(begin).toInt32() / 0x30 };
 }
-function isHeroClass(cls) {
-  const key = cls.toString();
-  if (key in heroClasses) return heroClasses[key];
-  let found = false;
-  try {
-    const begin = T.g("HeroClasses").readPointer();
-    const end = T.g("HeroClasses").add(8).readPointer();
-    const n = end.sub(begin).toInt32() / 8;
-    for (let i = 0; i < n; i++) if (begin.add(i * 8).readPointer().equals(cls)) { found = true; break; }
-  } catch (e) {}
-  heroClasses[key] = found;
-  return found;
+// Ask the game every time: loading a save frees all classes and makes new ones, so a
+// remembered pointer can lead into memory that is something else by now.
+function findHeroClass(wanted) {
+  const list = T.g("HeroClasses"), end = list.add(8).readPointer();
+  for (let p = list.readPointer(); p.compare(end) < 0; p = p.add(8)) {
+    const cls = p.readPointer();
+    if (wanted(cls)) return cls;
+  }
+  return null;
 }
+function isHeroClass(cls) { return findHeroClass((c) => c.equals(cls)) !== null; }
 function vecInfo(vecAddr) {
   const begin = ptr(vecAddr).readPointer();
   const end = ptr(vecAddr).add(8).readPointer();
@@ -487,7 +483,6 @@ Interceptor.attach(T.fn("SetColour"), { // Actor::SetColourVariation
       const clsName = text(cls.add(0x48), 64);
       try {
         curSkinRootByClass[clsName] = skinRootAt(cls, index);
-        clsByClass[clsName] = cls;
         swapClassTextures(clsName);
         refreshSkillIcons(cls);
         if (enabled("shared")) {
@@ -544,7 +539,7 @@ if (enabled("panel")) Interceptor.attach(T.fn("SpineOverrideAtlasTextures"), { /
       try {
         curSkinRootByClass[clsName] = root;
         swapClassTextures(clsName);
-        const cls = clsByClass[clsName];
+        const cls = findHeroClass((c) => text(c.add(0x48), 64) === clsName);
         if (cls) refreshSkillIcons(cls);
         if (cls && enabled("shared")) {
           spine.forgetFx(cls);

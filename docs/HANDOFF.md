@@ -356,4 +356,9 @@ A mod that ships `heroes/<class>/anim/*.skel` changes them for every skin, so sk
 
 Reported on Windows with the packaged program: the plague doctor turned into a white shape when using Noxious Blast, wearing a skin of another mod than Workshop item 3301414652. That item's `plague_doctor.art.darkest` sends the skill to a new animation, `attack_blast0`, and Plague Grenade to `attack_blast1`. The game gives each slot one picture, `<skin>/anim/` + the file name in the `.atlas`, and a skin without that picture is drawn white.
 
-`class_files.js` now also decides whose art file a skin uses, by the rules for effects, and `skin_art.js` applies it like a skin's own. This also brings back effects that such a file leaves out. Simulated with `tests/test_class_art.py`; not seen in the game yet.
+`class_files.js` now also decides whose art file a skin uses, by the rules for effects, and `skin_art.js` applies it like a skin's own. This also brings back effects that such a file leaves out. Simulated with `tests/test_class_art.py`.
+
+Tested in the game under Proton (2026-12-29): with mod 3301414652 above, a skin made for the game's skeletons used `attack_grenade` for Plague Grenade instead of that mod's `attack_blast1`, and looked right.
+
+### Classes move when a save is loaded (2026-12-29)
+Loading another save frees all `ActorClass` objects and makes new ones. The hero hook used to remember them (`clsByClass`, `heroClasses`), so the character panel could read and write freed memory, and a new class at an address seen before could be taken for the wrong kind. `findHeroClass` now looks in the game's own list (`HeroClasses`) every time. Do not keep an `ActorClass*` between calls without checking it there. Covered by `test_hero_skins.py`; seen once in a log (`swapErr` with `'cls': None`), the fix itself is not tested in the game yet.

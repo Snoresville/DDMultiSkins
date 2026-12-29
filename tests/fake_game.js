@@ -377,6 +377,8 @@ rpc.exports = {
     setPaths(name, "ActorClass.fx", fx);
     if (skins.length) setPaths(name, "ActorClass.skins", skins);
   },
+  // What is left of a class once the game has freed it: something else's data.
+  freeClass(name) { classes[name].writeByteArray(new Array(0x1800).fill(0xdd)); },
   setHeroClasses(names) {
     const list = zero(8 * names.length);
     names.forEach((n, i) => list.add(8 * i).writePointer(classes[n]));

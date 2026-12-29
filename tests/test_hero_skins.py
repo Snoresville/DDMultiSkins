@@ -137,6 +137,26 @@ with FakeGame() as fake:
           [[ICONS[0], own[1], ICONS[2]], own])
     fake.check_texture_loading()
 
+    # ---- loading another save: the game frees its classes and makes new ones
+    game.set_colour("hero", 0)
+    game.free_class("crusader")
+    game.make_class("crusader", [IDLE, WALK], [SMITE, PLAIN_FX], [HERO + "crusader_A/", SKIN])
+    game.make_skill_icons("crusader", HERO + ABILITY)
+    game.set_hero_classes(["crusader", "highwayman"])
+    game.make_hero("panel", "crusader")
+    game.dress_hero("panel", [IDLE], False)
+    game.override_textures("panel", SKIN + "anim/")
+    check("the panel dresses the new class, not the freed one", game.draw_skill_icons(), [SKIN + ABILITY] * 4)
+    for name in ("hero", "reynauld", "dismas"):
+        game.make_hero(name, "crusader")
+    game.dress_hero("hero", [IDLE, WALK], False)
+    game.set_hero_classes(["highwayman"])
+    game.set_colour("hero", 1)
+    check("memory that no longer holds a hero class is left alone", game.look("hero", "Actor.sprite"), [IDLE, WALK])
+    game.set_hero_classes(["crusader", "highwayman"])
+    game.set_colour("hero", 1)
+    check("... until it holds one again", game.look("hero", "Actor.sprite"), [SKIN_IDLE, WALK])
+
     # ---- the crash recorder, frida/research/anim_trace.js
     with tempfile.TemporaryDirectory() as logs:
         fake.load_hook(os.path.join("research", "anim_trace.js"), log_dir=logs)
