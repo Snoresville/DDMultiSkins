@@ -362,3 +362,10 @@ Tested in the game under Proton (2026-12-29): with mod 3301414652 above, a skin 
 
 ### Classes move when a save is loaded (2026-12-29)
 Loading another save frees all `ActorClass` objects and makes new ones. The hero hook used to remember them (`clsByClass`, `heroClasses`), so the character panel could read and write freed memory, and a new class at an address seen before could be taken for the wrong kind. `findHeroClass` now looks in the game's own list (`HeroClasses`) every time. Do not keep an `ActorClass*` between calls without checking it there. Covered by `test_hero_skins.py`; seen once in a log (`swapErr` with `'cls': None`), the fix itself is not tested in the game yet.
+
+### Hero effects that are only a picture (2026-12-30)
+The game draws an effect with the picture next to its `.atlas`, never one from the skin's folder, so a skin used to need copies of the class's `.skel` and `.atlas`. Now `discover_class_files` lists such pictures (`lone`) with whose skeleton they fit, by size within 1%, and `findLone` in `class_files.js` loads that skeleton once more under a path of its own and `paint`s it with the skin's picture. The path differs only in its number of `./`: before `heroes/` and after it (at least one there, which keeps it apart from the copies `findShared` makes). Pictures that fit nothing are left out, and the class's effect is shown. Monsters do not have this.
+
+Two layouts with the same picture size cannot be told apart.
+
+Tested in the game under Proton (2026-12-30): `hazu_crusader_D`, which has five pictures and no skeletons, got all five effects by the log, and the user cast Battle Heal with it and with `xelsword_crusader_A`, which has its own skeletons. No hook errors.

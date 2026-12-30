@@ -199,6 +199,70 @@ with FakeGame() as fake:  # a skin with its own icon, after one that was lent an
     icons = [(game.set_colour("hero", SKINS.index(s)), game.current(ICON))[1] for s in ("vestal_F", "vestal_E", "vestal_F")]
     check("a mod's icon is not replaced by the next skin's", icons, [">" + OLD_MOD + ICON, own_icon, ">" + OLD_MOD + ICON])
 
+# ---- a skin's effects that are only a picture
+SMALL = (80, 60)
+lone_files = dict(files)
+def effect(skin_root, size, name="smite"):
+    lone_files[f"{skin_root}/fx/vestal.sprite.{name}.png"] = size
+F_SKIN, G_SKIN, H_SKIN = OLD_MOD + HERO + "vestal_F", ADDON + HERO + "vestal_G", BROKEN + HERO + "vestal_H"
+effect(F_SKIN, VANILLA)
+effect(G_SKIN, NEW)     # drawn for the new mod's effect
+effect(H_SKIN, VANILLA) # the same skeleton as F's
+effect(H_SKIN, SMALL, "heal")
+with tempfile.TemporaryDirectory() as steam:
+    game_dir = steam + "/steamapps/common/DarkestDungeon"
+    for path, size in lone_files.items():
+        real = f"{game_dir}/{path}"
+        os.makedirs(os.path.dirname(real), exist_ok=True)
+        with open(real, "wb") as f:
+            if path.endswith(".png"):
+                f.write(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + size[0].to_bytes(4, "big") + size[1].to_bytes(4, "big"))
+            elif path.endswith(".atlas"):
+                f.write(f"\nx.png\nsize: {size[0]},{size[1]}\n".encode())
+    lone_found = launcher.discover_class_files(game_dir)
+SMITE = "vestal.sprite.smite"
+check("the launcher finds whose skeleton each picture fits, or leaves it out", lone_found["lone"],
+      {"vestal": {"Old/vestal_F": {SMITE: ""}, "123/vestal_G": {SMITE: "New"}, "Broken/vestal_H": {SMITE: ""}}})
+
+
+def lone(mods, names, payload=lone_found):
+    """(skeleton, picture) of both effects, as the class's and as the hero's, per skin."""
+    with FakeGame() as fake:
+        game = fake.game
+        game.add_files(list(lone_files))
+        game.enable_mods(mods)
+        game.make_class("vestal", SKELS, FX, [HERO + s + "/" for s in SKINS])
+        game.set_hero_classes(["vestal"])
+        fake.load_hook("hero_inplace_skins.js")
+        fake.scripts[-1].post({"type": "class_files", "payload": payload})
+        for path in FX:
+            game.load_resource(path)
+        game.load_raid("vestal")
+        game.make_hero("hero", "vestal")
+        seen = []
+        for name in names:
+            game.set_colour("hero", SKINS.index(name))
+            game.build_fx_sprite("hero", "vestal")
+            game.play_animation("hero", "Actor.spriteFx", "smite")
+            fx = game.look("hero", "Actor.spriteFx")
+            check(f"{name}: the target's effects are the same", game.target_fx("vestal"), fx)
+            seen.append([(f.replace("./", ""), p) for f, p in zip(fx, game.pictures(fx))])
+        return seen
+
+
+order = ["vestal_F", "vestal_H", "vestal_G", "vestal_A", "vestal_F", "vestal_H"]
+seen = lone(MODS, order)
+at = dict(zip(order[:4], seen))
+mine = lambda root: ">" + root + "/fx/vestal.sprite.smite.png"
+check("a picture alone is drawn with the game's skeleton", at["vestal_F"][0], (">" + FX[0], mine(F_SKIN)))
+check("... or with that of the mod it was drawn for", at["vestal_G"][0], (">" + NEW_MOD + FX[0], mine(G_SKIN)))
+check("two skins on one skeleton keep their own pictures", at["vestal_H"][0], (">" + FX[0], mine(H_SKIN)))
+check("a picture that fits nothing is not used", at["vestal_H"][1], (FX[1], png(FX[1])))
+check("a skin without effects does not get them", mine(F_SKIN) in str(at["vestal_A"]), False)
+check("they look the same after other skins", seen[4:], seen[:2])
+check("it also works without another mod", lone([OLD_MOD], ["vestal_F"])[0][0], (">" + FX[0], mine(F_SKIN)))
+check("a mod that is off lends no skeleton", lone([ADDON], ["vestal_G"])[0][0], (FX[0], png(FX[0])))
+
 # ---- the log
 with FakeGame() as fake:  # 300 skin changes in town once left no room for the raid
     game = fake.game

@@ -18,9 +18,11 @@ function makeClassFiles(kind, fileExists, loadPicture, dbg) {
   let sources = {}; // class -> { "<mod>/<skin>": "" for the game, a mod folder, or null when nothing fits }
   let owners = {};  // class -> mod folders with skins or skeletons for it
   let arts = {};    // class -> { "" for the game, or a mod folder: { skills, ripostes } of its art file }
+  let lone = {};    // class -> { "<mod>/<skin>": { effect: whose skeleton its picture fits, as in sources } }
   let known = {}, signature = null;
+  const copies = {}; // folder of a skin's effect pictures -> its number
   const paintings = {}, keep = {}; // path of an effect's copy -> folder of its picture
-  recv("class_files", (m) => { sources = m.payload.sources; owners = m.payload.owners; arts = m.payload.arts; known = {}; });
+  recv("class_files", (m) => { sources = m.payload.sources; owners = m.payload.owners; arts = m.payload.arts; lone = m.payload.lone || {}; known = {}; });
 
   function roots() {
     const device = T.g("StorageManager").readPointer().add(T.off("StorageManager.dataDevice")).readPointer();
@@ -79,7 +81,27 @@ function makeClassFiles(kind, fileExists, loadPicture, dbg) {
     return !want || first(all, file) === want ? null : { path: inside(want, file), from: want };
   }
 
+  // An effect of which the skin has only the picture: the skeleton it fits, under a name
+  // of its own. The folders' order decides about "./", so these count in another place.
+  function findLone(all, cls, rel, skin) {
+    const file = kind + "/" + cls + "/" + rel, name = rel.replace(/^fx\//, "").replace(/\.skel$/, "");
+    if (!/^fx\/[^\/]+\.skel$/.test(rel)) return null;
+    const own = kind + "/" + cls + "/" + skin + "/fx/", holder = first(all, own + name + ".png");
+    const source = holder && ((lone[cls] || {})[holder.name + "/" + skin] || {})[name];
+    if (source === undefined || source === null) return null;
+    const body = source ? all.find((r) => r.name === source) : gameFolder(all, file);
+    if (!body || !hasSpine(body, file)) return null;
+    const folder = inside(holder, own);
+    if (!(folder in copies)) copies[folder] = Object.keys(copies).length;
+    const n = copies[folder], dots = (k) => "./".repeat(k);
+    const path = ">" + body.path + dots(n % 16) + kind + "/" + dots(1 + Math.floor(n / 16)) + cls + "/" + rel;
+    paintings[path] = folder;
+    return { path, from: holder };
+  }
+
   function findShared(all, cls, rel, skin) {
+    const mine = findLone(all, cls, rel, skin);
+    if (mine) return mine;
     const file = kind + "/" + cls + "/" + rel, picture = file.replace(/skel$/, "png");
     const from = suppliers(all, cls, skin);
     if (!from) return null;

@@ -220,10 +220,10 @@ def _png_size(path):
         return None
 
 
-def _fits(png, atlas):
+def _fits(png, atlas, slack=0.05):
     """Atlas coordinates are relative, so a rescaled picture fits but a reshaped one
     does not. A few percent, such as trimmed padding, is hard to see in the game."""
-    return abs(png[0] * atlas[1] - png[1] * atlas[0]) <= 0.05 * png[1] * atlas[0]
+    return abs(png[0] * atlas[1] - png[1] * atlas[0]) <= slack * png[1] * atlas[0]
 
 
 def data_roots(folder):
@@ -450,6 +450,8 @@ def discover_class_files(game_dir):
     drawn for, so it is the one that fits most of the skin's pictures, or None when no one
     fits at least half of them.
     arts: {class: {source: art}}, the class's own art files where some mod replaces it.
+    lone: {class: {"<mod>/<skin>": {effect: source}}}, effects of which a skin has only the
+    picture, and whose skeleton that fits. Those that fit none are left out.
     """
     def maps(roots, cls):
         found = {}
@@ -494,7 +496,44 @@ def discover_class_files(game_dir):
                 if pictures:
                     result.setdefault(cls, {})[name + "/" + os.path.basename(os.path.dirname(anim))] = \
                         best if score[best][0] * 2 >= len(pictures) else None
-    return {"sources": result, "owners": owners, "arts": arts}
+    lone, bodies = {}, {}
+    for name, root in mods.items():
+        for fx in glob.glob(os.path.join(glob.escape(root), "heroes", "*", "*", "fx")):
+            cls, skin = fx.split(os.sep)[-3:-1]
+            for effect in lone_effects(fx):
+                if (cls, effect) not in bodies:
+                    bodies[cls, effect] = effect_sizes({"": game, **{n: [r] for n, r in mods.items()}}, "heroes", cls, effect)
+                source = effect_source(os.path.join(fx, effect + ".png"), bodies[cls, effect], name)
+                if source is not None:
+                    lone.setdefault(cls, {}).setdefault(name + "/" + skin, {})[effect] = source
+    return {"sources": result, "owners": owners, "arts": arts, "lone": lone}
+
+
+def lone_effects(fx):
+    """Names of the effects in a skin's fx folder that are only a picture."""
+    files = set(os.listdir(fx))
+    return sorted(f[:-4] for f in files if f.endswith(".png") and not {f[:-4] + ".skel", f[:-4] + ".atlas"} & files)
+
+
+def effect_sizes(roots, kind, cls, effect):
+    """{source: picture size}, of the class-wide skeletons for this effect."""
+    found = {}
+    for source, folders in roots.items():
+        for folder in folders:
+            path = os.path.join(folder, kind, cls, "fx", effect)
+            size = _atlas_size(path + ".atlas") if os.path.isfile(path + ".skel") else None
+            if size:
+                found.setdefault(source, size)
+    return found
+
+
+def effect_source(png, sizes, own):
+    """Whose skeleton the picture was drawn for: the best fit, of equals the skin's own
+    mod's, then the game's. None when it fits none: then the class's own effect is better
+    than a guess, so this is stricter than for skins."""
+    size = _png_size(png)
+    fitting = [s for s in sizes if size and _fits(size, sizes[s], 0.01)]
+    return min(fitting, key=lambda s: (sizes[s] != size, s != own, s != ""), default=None)
 
 
 def mod_variants(root):
