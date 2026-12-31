@@ -150,6 +150,20 @@ with tempfile.TemporaryDirectory() as steam:
     mistake("WARNING", ART, "changes nothing: no combat_skill: or riposte_skill: lines", art("commonfx: .deathfx x"))
     mistake("WARNING", B + "/crusader.art.darkest", "ignored, it must be called knight.art.darkest",
             with_skin(B, "knight", lambda s: write(s + "/crusader.art.darkest")))
+    mistake("ERROR", G + "pale", "not used, these pictures must be in an anim/ folder inside it: attack, idle",
+            lambda bad: [png(f"{bad}/{G}pale/ghoul.sprite.{n}.png") for n in ("attack", "idle")])
+    for name in ("ghoul_C.art.darkest", "ghoul.info.darkest"):
+        mistake("ERROR", G + "pale", f"not used as a skin, these files make it a gameplay variant: {name} "
+                "(a skin's art file is called ghoul.art.darkest, and it has no .info.darkest)",
+                with_skin(G + "pale", "ghoul", lambda s: write(f"{s}/{name}")))
+    # The game's own art file for this monster names an animation that does not exist.
+    game_art = game_dir + "/monsters/ghoul/ghoul_A/ghoul_A.art.darkest"
+    write(game_art, 'skill: .id "bite" .anim "attack_old"\n')
+    write(skin(steam + "/copied", G + "pale", "ghoul") + "/ghoul.art.darkest", 'skill: .id "bite" .anim "attack_old"\n')
+    check("a line the game has itself is no mistake", problems(steam + "/copied"), [])
+    mistake("ERROR", G + "pale/ghoul.art.darkest", "skill bite: no animation called attack_new",
+            with_skin(G + "pale", "ghoul", lambda s: write(s + "/ghoul.art.darkest", 'skill: .id "bite" .anim "attack_new"\n')))
+    os.remove(game_art)
     mistake("WARNING", G + "anim", "not used, the file name must start with ghoul.sprite.: bat.sprite.idle.skel",
             lambda bad: sprite(bad + "/monsters/ghoul/anim", "bat", "idle"))
     mistake("ERROR", "campaign/town/provision/inn", "not used: needs both provision.character.png and provision.dd.character.png",

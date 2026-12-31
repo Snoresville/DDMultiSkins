@@ -109,6 +109,15 @@ class Checker:
                     (ripostes if line == "riposte_skill" else skills).add(i)
         return skills, ripostes
 
+    def game_anims(self, kind, cls):
+        """(table, skill, animation) in the game's own art files. Some name one that does not exist."""
+        found = set()
+        for r in self.game:
+            for path in glob.glob(os.path.join(glob.escape(os.path.join(r, kind, cls)), "**", "*.art.darkest"), recursive=True):
+                art = launcher.read_skin_art(os.path.dirname(path), os.path.basename(path))
+                found |= {(table, i, v["names"][0]) for table in ("skills", "ripostes") for i, v in art[table].items()}
+        return found
+
     def camping_skills(self):
         if self.camping is None:
             self.camping = {}
@@ -171,11 +180,19 @@ class Checker:
         in_dlc = root != self.mod
         art_name = cls + ".art.darkest"
         art_files = files(folder, ".art.darkest")
-        if kind == "monsters" and any(f != art_name or name == cls for f in art_files + files(folder, ".info.darkest")):
-            return  # one of the game's own variants, with its own skills
         anim, fx = os.path.join(folder, "anim"), os.path.join(folder, "fx")
+        gameplay = [f for f in art_files + files(folder, ".info.darkest") if f != art_name or name == cls]
+        if kind == "monsters" and gameplay:
+            # One of the game's own variants, with its own skills. Those have no pictures in anim/.
+            if files(anim, ".png"):
+                self.error(folder, "not used as a skin, these files make it a gameplay variant: " + some(gameplay)
+                           + f" (a skin's art file is called {art_name}, and it has no .info.darkest)")
+            return
         if not files(anim):
-            if art_files:
+            loose = [f for f in files(folder, ".png") if f.startswith(cls + ".sprite.")]
+            if loose:
+                self.error(folder, "not used, these pictures must be in an anim/ folder inside it: " + some(pose(f[:-4]) for f in loose))
+            elif art_files:
                 self.warn(folder, "has an art file but no pictures in anim/, so it is not a skin")
             return
         if kind == "heroes" and not re.match(SKIN_NAME % re.escape(cls), name):
@@ -292,7 +309,7 @@ class Checker:
                 names = dict(zip(launcher.SKILL_ART_NAMES, values["names"]))
                 if not names["anim"]:
                     self.warn(path, f"{label} {i} has no .anim, so no animation will play")
-                elif skeletons["anim"] and not exists(names["anim"], "anim"):
+                elif skeletons["anim"] and not exists(names["anim"], "anim") and (table, i, names["anim"]) not in self.game_anims(kind, cls):
                     self.error(path, f"{label} {i}: no animation called {names['anim']}")
                 if names["fx"] and not exists(names["fx"], "fx"):
                     self.error(path, f"{label} {i}: no effect called {names['fx']}")
