@@ -280,7 +280,7 @@ def skeleton(name, animations):
 
 # ---- preview
 
-def render(skel, animation, time, pictures, size=(520, 520), feet=(240, 470)):
+def render(skel, animation, time, pictures, size=(520, 520), feet=(240, 470), back=(92, 88, 96, 255)):
     """Draw a pose from the skeleton that was written, not from the tables above."""
     moves = {e["index"]: e["timelines"] for e in next(a for a in skel["animations"] if a["name"] == animation)["bones"]}
 
@@ -302,7 +302,7 @@ def render(skel, animation, time, pictures, size=(520, 520), feet=(240, 470)):
             c, s = math.cos(math.radians(pr)), math.sin(math.radians(pr))
             x, y, r = px + x * c - y * s, py + x * s + y * c, pr + r
         world.append((x, y, r))
-    canvas = Image.new("RGBA", size, (92, 88, 96, 255))
+    canvas = Image.new("RGBA", size, back)
     for slot, entry in zip(skel["slots"], skel["skin"]):
         a, image = entry["attachments"][0], pictures[slot["attachment"]]
         x, y, r = world[slot["bone"]]

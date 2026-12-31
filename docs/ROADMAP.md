@@ -3,7 +3,6 @@
 - [x] Persist the hooks as a single loader script with automatic session setup.
 - [x] Monster multi-skin: populate `MonsterClass+0x600` and select a per-instance variation instead of the hardcoded 0.
 - [x] Test in combat (actor sprites hold one state per `.skel`).
-- [ ] Give monster skin selection a real per-instance index source instead of the random test index.
 - [x] Handle more than one skin with a custom skeleton.
 - [x] Let monster skins ship their own art file (animations, effects and offsets per skill).
 - [ ] Confirm animations only a skin has, and `defending_area_pos_offset`, in game: the SnoresLewds siren (Cove boss) uses new animations.
@@ -21,7 +20,9 @@
 - [ ] Handle hero skins with animation sets that differ from the base.
 - [x] Port to the Windows/Proton build.
 - [x] Start and hook the game on Windows itself (`windows_test.py`).
-- [ ] Test the packaged program (`release/build.py`) in the game: on Linux with Proton, and on Windows itself.
+- [x] Test the packaged program (`release/build.py`) in the game on Windows itself.
+- [x] Test the packaged program in the game on Linux with Proton: raids on 2026-12-28 and 2026-12-31, by its log.
+- [ ] Test the final build of a release once more in the game: the hero panel, a fight, the town, closing the window and Ctrl+C.
 - [x] Let skins keep the skeletons they were drawn for when a mod replaces the class's (`frida/class_files.js`).
 - [x] The same for effects, icons and the guild header.
 - [x] Test that in the game on Windows/Proton.

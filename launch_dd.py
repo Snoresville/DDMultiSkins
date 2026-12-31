@@ -17,6 +17,7 @@ import argparse
 import glob
 import importlib
 import re
+import secrets
 import os
 import shutil
 import signal
@@ -43,6 +44,7 @@ def _import_frida():
 
 frida = _import_frida()  # need_frida() gets it when missing; check_mod.py works without
 FRIDA_VERSION = "17.32.1"  # the one the hooks were tested with
+GADGET_SHA256 = "5015ec23f92809eaa17e50dbfef8c59bc8ebada06891eb99efedcb26a1b9f0da"  # of its Linux gadget, unpacked
 PACKED = getattr(sys, "frozen", False)  # the downloaded program, made by release/build.py
 
 
@@ -76,6 +78,12 @@ SKIN_ART_JS = os.path.join(REPO, "frida", "skin_art.js")
 TOOLS_DIR = os.path.join(OWN, "tools")
 GADGET_PORT = 27043
 GADGET_PORT_COUNT = 32
+GADGET_WAIT = 45  # seconds for the game to appear
+GADGET_ANSWER = 5  # seconds for one gadget to answer
+# Whoever can talk to the gadget can run code in the game. Only this launcher knows the
+# token, and a web page cannot claim to come from this origin.
+GADGET_LOGIN = {"origin": "ddmultiskins://launcher", "token": secrets.token_hex(32)}
+LOG_LIMIT = 5_000_000  # bytes; a bigger log is put aside when the launcher starts
 
 # Canonical option documentation, also mirrored in settings.json "_options".
 OPTION_DOCS = {
@@ -84,8 +92,7 @@ OPTION_DOCS = {
         "values": {
             "on_building_enter": "Pick a new variant when entering a building or the provision screen, or opening the activity log (default).",
             "on_person_switch": "The same, and in a building with two people (nomad wagon, stage coach) someone you switch away from is picked again for when you come back.",
-            "once_per_visit": "Pick variants once per town visit and keep them for the rest of that visit.",
-            "every_activation": "Re-roll on every town activation (fires very frequently; for testing).",
+            "once_per_visit": "Pick a variant the first time in each building, and keep it until you come back from the next expedition.",
         },
     },
     "item_icon_mode": {
@@ -97,7 +104,7 @@ OPTION_DOCS = {
     },
     "game_path": {
         "default": None,
-        "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; when running from the source, put it in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) loads mod/ content plus the hooks enabled for it in frida/targets.json.",
+        "description": "Full path of the game's program (Darkest.exe or darkest.bin.x86_64). Only needed when the game is not found by itself.",
     },
 }
 
@@ -110,6 +117,7 @@ STEAM_LIBRARY_CANDIDATES = [
 
 ON_WINDOWS = sys.platform == "win32"
 _stop = False
+_hung_up = False  # the window was closed
 _log_failed = False
 _unread = False  # something was printed that the player should see before the window closes
 _seen_skins = set()  # skin folders the hooks reported in use, e.g. heroes/crusader/crusader_A
@@ -118,6 +126,22 @@ _seen_skins = set()  # skin folders the hooks reported in use, e.g. heroes/crusa
 def _handle_signal(signum, frame):
     global _stop
     _stop = True
+
+
+def _handle_hangup(signum, frame):
+    """The window was closed: let go of the game, but do not take it along. Nobody reads what is printed now."""
+    global _stop, _hung_up
+    _stop = _hung_up = True
+    sys.stdout = sys.stderr = open(os.devnull, "w")
+
+
+def _rotate_log():
+    """Keep the log from growing forever: this one and the one before."""
+    try:
+        if os.path.getsize(LOG_PATH) > LOG_LIMIT:
+            os.replace(LOG_PATH, LOG_PATH[:-4] + ".old.log")
+    except OSError:
+        pass
 
 
 def _log(line):
@@ -185,7 +209,7 @@ def mod_roots(game_dir):
     roots = []
     mods_dir = os.path.join(game_dir, "mods")
     if os.path.isdir(mods_dir):
-        for entry in sorted(os.listdir(mods_dir)):
+        for entry in _names(mods_dir):
             path = os.path.join(mods_dir, entry)
             if os.path.isdir(path):
                 roots.append(path)
@@ -194,7 +218,7 @@ def mod_roots(game_dir):
     steamapps = os.path.dirname(os.path.dirname(os.path.abspath(game_dir)))
     workshop = os.path.join(steamapps, "workshop", "content", "262060")
     if os.path.isdir(workshop):
-        for entry in sorted(os.listdir(workshop)):
+        for entry in _names(workshop):
             path = os.path.join(workshop, entry)
             if os.path.isdir(path):
                 roots.append(path)
@@ -341,9 +365,27 @@ SKILL_ART_NAMES = ("anim", "fx", "targfx", "targheadfx", "targchestfx",
                    "misstargfx", "misstargheadfx", "misstargchestfx")
 
 
-def _art_pair(line, key):
-    m = re.search(r"\." + key + r"\s+(-?[\d.]+)\s+(-?[\d.]+)", line)
-    return [float(m[1]), float(m[2])] if m else [0.0, 0.0]
+art_mistakes = {}  # path of an art file -> what could not be read in it
+
+
+def _art_pair(line, key, path):
+    m = re.search(r"\." + key + r"\b\s*(\S*)\s*(\S*)", line)
+    if not m:
+        return [0.0, 0.0]
+    if all(re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)", number) for number in m.groups()):
+        return [float(m[1]), float(m[2])]
+    problem = f".{key} needs two numbers, not {(m[1] + ' ' + m[2]).strip()!r}; 0 0 is used"
+    if problem not in art_mistakes.setdefault(path, []):
+        art_mistakes[path].append(problem)
+    return [0.0, 0.0]
+
+
+def _names(folder):
+    """What is in a folder. Nothing when it is a file, or cannot be read: one bad mod must not stop the rest."""
+    try:
+        return sorted(os.listdir(folder))
+    except OSError:
+        return []
 
 
 def read_skin_art(set_dir, name):
@@ -355,31 +397,35 @@ def read_skin_art(set_dir, name):
     art = {"skills": {}, "ripostes": {}, "defend": None}
     for sub in ("anim", "fx"):
         folder = os.path.join(set_dir, sub)
-        art[sub] = sorted(f for f in os.listdir(folder) if f.endswith(".skel")
-                          and os.path.isfile(os.path.join(folder, f[:-5] + ".atlas"))) \
-            if os.path.isdir(folder) else []
-    with open(os.path.join(set_dir, name), encoding="utf-8-sig", errors="replace") as f:
-        for line in f:
-            line = line.split("//")[0].strip()
-            if line.startswith("defending_area_pos_offset:"):
-                art["defend"] = _art_pair(line, "offset")
-            elif line.startswith(("skill:", "combat_skill:", "riposte_skill:")):
-                values = {k: quoted or bare for k, quoted, bare in
-                          re.findall(r'\.(\w+)\s+(?:"([^"]*)"|([^\s."]\S*))', line)}
-                if values.get("id"):
-                    # A riposte can have the id of a normal skill.
-                    art["ripostes" if line.startswith("riposte") else "skills"][values["id"]] = {
-                        "names": [values.get(k, "")[:63] for k in SKILL_ART_NAMES],
-                        "offsets": _art_pair(line, "area_pos_offset") + _art_pair(line, "target_area_pos_offset")}
+        art[sub] = [f for f in _names(folder) if f.endswith(".skel") and os.path.isfile(os.path.join(folder, f[:-5] + ".atlas"))]
+    path = os.path.join(set_dir, name)
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            lines = f.readlines()
+    except OSError as e:
+        art_mistakes[path], lines = [f"cannot be read: {e.strerror}"], []
+    for line in lines:
+        line = line.split("//")[0].strip()
+        if line.startswith("defending_area_pos_offset:"):
+            art["defend"] = _art_pair(line, "offset", path)
+        elif line.startswith(("skill:", "combat_skill:", "riposte_skill:")):
+            values = {k: quoted or bare for k, quoted, bare in
+                      re.findall(r'\.(\w+)\s+(?:"([^"]*)"|([^\s."]\S*))', line)}
+            if values.get("id"):
+                # A riposte can have the id of a normal skill.
+                art["ripostes" if line.startswith("riposte") else "skills"][values["id"]] = {
+                    "names": [values.get(k, "")[:63] for k in SKILL_ART_NAMES],
+                    "offsets": _art_pair(line, "area_pos_offset", path) + _art_pair(line, "target_area_pos_offset", path)}
     return art
 
 
 def discover_monster_skins(game_dir):
     """Find monster visual-set folders in local mods and Workshop content.
 
-    Returns {class_name: [[skin root, sample file, art], ...]}, paths relative to the
+    Returns {class_name: [[skin root, sample file, art, mod], ...]}, paths relative to the
     mod, because the game mounts every enabled mod over its data folder. The hook
-    uses the sample file to skip skins whose mod is not enabled in the save.
+    uses the sample file to skip skins whose mod is not enabled in the save, or comes
+    after another one with the same folder.
     Gameplay variants (*.info.darkest / *.art.darkest) are excluded, but a skin may
     hold <class>.art.darkest: its own animations, effects and offsets per skill.
     """
@@ -389,30 +435,29 @@ def discover_monster_skins(game_dir):
         monsters_dir = os.path.join(real_root, "monsters")
         if not os.path.isdir(monsters_dir):
             continue
-        for cls in sorted(os.listdir(monsters_dir)):
+        for cls in _names(monsters_dir):
             cls_dir = os.path.join(monsters_dir, cls)
             if not os.path.isdir(cls_dir):
                 continue
-            for sub in sorted(os.listdir(cls_dir)):
+            for sub in _names(cls_dir):
                 set_dir = os.path.join(cls_dir, sub)
                 if not os.path.isdir(set_dir) or sub in ("anim", "fx", "ui"):
                     continue
-                files = [f for f in os.listdir(set_dir) if os.path.isfile(os.path.join(set_dir, f))]
+                files = [f for f in _names(set_dir) if os.path.isfile(os.path.join(set_dir, f))]
                 own_art = cls + ".art.darkest" if sub != cls else None
                 if any(f.endswith((".info.darkest", ".art.darkest")) and f != own_art for f in files):
                     continue
                 # Without anim/ textures it is not a skin, for example a mod that
                 # only overrides a gameplay variant's tint.png.
                 anim_dir = os.path.join(set_dir, "anim")
-                pngs = sorted(f for f in os.listdir(anim_dir) if f.endswith(".png")) \
+                pngs = sorted(f for f in _names(anim_dir) if f.endswith(".png")) \
                     if os.path.isdir(anim_dir) else []
                 if not pngs:
                     continue
                 sample = os.path.relpath(os.path.join(anim_dir, pngs[0]), real_root)
                 skin = ["monsters/" + cls + "/" + sub + "/", sample.replace(os.sep, "/"),
                         read_skin_art(set_dir, own_art) if own_art in files else None]
-                if skin[0] not in [s[0] for s in found.get(cls, [])]:
-                    found.setdefault(cls, []).append(skin)
+                found.setdefault(cls, []).append(skin + [os.path.basename(real_root)])
     return found
 
 
@@ -430,9 +475,8 @@ def discover_hero_art(game_dir):
             if name != cls + ".art.darkest" or not pngs:
                 continue
             root = "heroes/" + cls + "/" + os.path.basename(set_dir) + "/"
-            if root not in [s[0] for s in found.get(cls, [])]:
-                found.setdefault(cls, []).append(
-                    [root, root + "anim/" + os.path.basename(pngs[0]), read_skin_art(set_dir, name)])
+            found.setdefault(cls, []).append(
+                [root, root + "anim/" + os.path.basename(pngs[0]), read_skin_art(set_dir, name), os.path.basename(real_root)])
     return found
 
 
@@ -514,7 +558,7 @@ def discover_class_files(game_dir, kind="heroes"):
 
 def lone_effects(fx):
     """Names of the effects in a skin's fx folder that are only a picture."""
-    files = set(os.listdir(fx))
+    files = set(_names(fx))
     return sorted(f[:-4] for f in files if f.endswith(".png") and not {f[:-4] + ".skel", f[:-4] + ".atlas"} & files)
 
 
@@ -628,6 +672,9 @@ def load_settings():
             print(f"[launcher] WARNING: {name} cannot be {value!r}; using {doc['default']!r}. "
                   f"Possible: {', '.join(doc['values'])}", flush=True)
             settings[name] = doc["default"]
+        elif "values" not in doc and not isinstance(value, (str, type(None))):
+            print(f"[launcher] WARNING: {name} must be text in quotes, not {value!r}; it is ignored", flush=True)
+            settings[name] = doc["default"]
     return settings
 
 
@@ -661,8 +708,8 @@ def _steam_library_roots():
     return roots
 
 
-def _executable_in(steamapps):
-    base = os.path.join(steamapps, "common", "DarkestDungeon")
+def _executable_in(base):
+    """The game's program inside the game's folder, or None."""
     for exe in GAME_EXE_NAMES:
         for rel in (("_linux", exe), ("_windows", "win64", exe), ("_windows", "win64", "Darkest.exe")):
             candidate = os.path.join(base, *rel)
@@ -678,9 +725,12 @@ def resolve_game_path(settings):
         configured = os.path.abspath(os.path.expanduser(configured))
         if os.path.isfile(configured):
             return configured
-        print(f"[launcher] WARNING: configured game_path does not exist: {configured}", flush=True)
+        if _executable_in(configured):  # the game's folder
+            return _executable_in(configured)
+        print(f"[launcher] WARNING: the game is not at the configured game_path: {configured}\n"
+              "[launcher] Looking for it in Steam instead.", flush=True)
     for steamapps in _steam_library_roots():
-        found = _executable_in(steamapps)
+        found = _executable_in(os.path.join(steamapps, "common", "DarkestDungeon"))
         if found:
             return found
     print("[launcher] ERROR: could not find a Darkest Dungeon executable.", flush=True)
@@ -693,9 +743,11 @@ def game_dir_for(game):
     """Working directory to launch from (the DarkestDungeon game folder)."""
     cur = os.path.dirname(os.path.abspath(game))
     while True:
+        parent = os.path.dirname(cur)
+        if os.path.basename(cur).lower() in ("_windows", "_linux"):
+            return parent
         if os.path.basename(cur).lower() == "darkestdungeon":
             return cur
-        parent = os.path.dirname(cur)
         if parent == cur:
             return os.path.dirname(os.path.dirname(os.path.abspath(game)))
         cur = parent
@@ -777,11 +829,17 @@ def stop_game(pid, timeout=5.0):
 
 def ensure_linux_gadget():
     """Ensure the Linux Frida Gadget .so + config exist in tools/ (downloaded on demand)."""
-    import json, urllib.request, lzma
+    import hashlib, json, urllib.request, lzma
     ver = frida.__version__
     so = os.path.join(TOOLS_DIR, f"frida-gadget-{ver}-linux-x86_64.so")
     cfg = so[:-3] + ".config"
     os.makedirs(TOOLS_DIR, exist_ok=True)
+    genuine = lambda data: ver != FRIDA_VERSION or hashlib.sha256(data).hexdigest() == GADGET_SHA256
+    if os.path.isfile(so):
+        with open(so, "rb") as f:
+            if not genuine(f.read()):
+                print("[launcher] the Frida Gadget is damaged; getting it again", flush=True)
+                os.remove(so)
     packed = os.path.join(REPO, "tools", os.path.basename(so))
     if not os.path.isfile(so) and os.path.isfile(packed):
         shutil.copyfile(packed, so + ".part")
@@ -792,15 +850,19 @@ def ensure_linux_gadget():
         print(f"[launcher] downloading Linux Frida Gadget {ver}...", flush=True)
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
-                raw = r.read()
+                raw = lzma.decompress(r.read())
+            if not genuine(raw):
+                raise ValueError("the download is not the expected file")
             with open(so + ".part", "wb") as f:  # half a file must not be taken for a whole one
-                f.write(lzma.decompress(raw))
+                f.write(raw)
             os.replace(so + ".part", so)
         except Exception as e:
             print(f"[launcher] ERROR: failed to download Frida Gadget: {e}", flush=True)
             return None
-    with open(cfg, "w", encoding="utf-8") as f:
-        json.dump({"interaction": {"type": "listen", "address": "127.0.0.1",
+    if os.path.exists(cfg):
+        os.chmod(cfg, 0o600)
+    with open(os.open(cfg, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # holds the token
+        json.dump({"interaction": {"type": "listen", "address": "127.0.0.1", **GADGET_LOGIN,
                                    "port": GADGET_PORT, "on_load": "resume",
                                    # Every Wine helper process inherits the gadget;
                                    # let each take its own port so the game gets one.
@@ -808,23 +870,42 @@ def ensure_linux_gadget():
     return so
 
 
-PROTON_VERSIONS = ("Proton 11.0", "Proton - Experimental", "Proton 10.0")  # tried in this order
+PROTON_VERSIONS = ("Proton 11.0", "Proton - Experimental", "Proton 10.0")  # tried in this order; only the first was tested
 
 
-def _find_proton(libraries):
-    """Folder of a Proton installation. It can be in another Steam library than the game."""
+def _last_proton(compat):
+    """Folder of the Proton that Steam last used for the game, or None. Steam notes the path of its fonts."""
+    try:
+        with open(os.path.join(compat, "config_info"), encoding="utf-8", errors="replace") as f:
+            return f.read().splitlines()[1].split("/files/")[0]
+    except (OSError, IndexError):
+        return None
+
+
+def _untested(proton):
+    if os.path.basename(proton) != PROTON_VERSIONS[0]:
+        print(f"[launcher] NOTE: using {os.path.basename(proton)}. This program was only tested with {PROTON_VERSIONS[0]}", flush=True)
+    return proton
+
+
+def _find_proton(libraries, last=None):
+    """Folder of a Proton installation: the one the game last ran with, if it is one of these.
+    It can be in another Steam library than the game."""
     usable = lambda path: all(os.path.isfile(os.path.join(path, *f)) for f in (("proton",), ("files", "bin", "wine")))
+    if last and os.path.basename(last) in PROTON_VERSIONS and usable(last):
+        return _untested(last)
+    if last:
+        print(f"[launcher] WARNING: the game last ran with {os.path.basename(last)}, which this program does not use. If the game "
+              "has problems, choose Proton 11.0 for it in Steam (Properties > Compatibility) and start it from there once", flush=True)
     for name in PROTON_VERSIONS:
         for steamapps in libraries:
             if usable(os.path.join(steamapps, "common", name)):
-                return os.path.join(steamapps, "common", name)
+                return _untested(os.path.join(steamapps, "common", name))
     others = [p for lib in libraries for p in glob.glob(os.path.join(glob.escape(lib), "common", "Proton*")) if usable(p)]
     if not others:
         raise RuntimeError("no Proton found. Install one in Steam: Library > Tools > Proton 11.0. Looked in " + ", ".join(libraries))
     newest = max(others, key=lambda p: [int(n) for n in re.findall(r"\d+", os.path.basename(p))])
-    print(f"[launcher] WARNING: using {os.path.basename(newest)}, which was not tested; "
-          f"tested are {', '.join(PROTON_VERSIONS)}", flush=True)
-    return newest
+    return _untested(newest)
 
 
 def _proton_env(game_dir):
@@ -838,9 +919,10 @@ def _proton_env(game_dir):
     # The game's save prefix is in its own library, Steam's files in the first one.
     steam = next((os.path.dirname(p) for p in libraries if os.path.isfile(os.path.join(os.path.dirname(p), "steam.sh"))),
                  os.path.dirname(steamapps))
-    proton = _find_proton(libraries)
     compat = os.path.join(steamapps, "compatdata", "262060")
+    proton = _find_proton(libraries, _last_proton(compat))
     env = {k: os.environ.get(k, "") for k in (
+        "LANG", "LC_ALL", "LC_CTYPE",  # Wine reads file names with these
         "PATH", "HOME", "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
         "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS")}
     env.update({
@@ -853,16 +935,12 @@ def _proton_env(game_dir):
         "STEAM_COMPAT_DATA_PATH": compat,
         "STEAM_COMPAT_CLIENT_INSTALL_PATH": steam,
         "SteamAppId": "262060",
-        "LD_LIBRARY_PATH": os.path.join(proton, "files", "lib", "x86_64-linux-gnu") + ":" +
-                           os.path.join(proton, "files", "lib", "aarch64-linux-gnu"),
+        "LD_LIBRARY_PATH": os.path.join(proton, "files", "lib", "x86_64-linux-gnu"),
     })
     overlay64 = os.path.join(steam, "steamrt64", "gameoverlayrenderer.so")
     if os.path.isfile(overlay64):
         overlay32 = os.path.join(steam, "steamrt32", "gameoverlayrenderer.so")
         env["WINE_LD_PRELOAD"] = overlay64 + (":" + overlay32 if os.path.isfile(overlay32) else "")
-    nvidia_dir = "/run/host/usr/lib64/nvidia/wine"
-    if os.path.isdir(nvidia_dir):
-        env["NVIDIA_WINE_DLL_DIR"] = nvidia_dir
     return env, proton
 
 
@@ -914,17 +992,24 @@ def start_clean_wineserver(env, proton):
     return True
 
 
-def steam_running():
-    """True when a Steam client process exists (saves and Steam API need it)."""
-    for entry in os.listdir("/proc"):
-        if entry.isdigit():
-            try:
-                with open(f"/proc/{entry}/comm") as f:
-                    if f.read().strip() == "steam":
-                        return True
-            except OSError:
-                pass
-    return False
+def linux_ready():
+    """True when the game can be started on Linux. It runs once, and needs Steam for its saves."""
+    names = {}
+    for entry in filter(str.isdigit, _names("/proc")):
+        try:
+            with open(f"/proc/{entry}/comm") as comm, open(f"/proc/{entry}/cmdline", "rb") as line:
+                started = re.split(r"[/\\]", line.read().split(b"\0")[0].decode(errors="replace"))[-1]
+                if game_alive(entry):
+                    names.update({comm.read().strip().lower(): entry, started.lower(): entry})
+        except OSError:
+            pass
+    pid = names.get("darkest.exe") or names.get("darkest.bin.x86_64")
+    if pid:
+        print(f"[launcher] ERROR: the game is already running (pid {pid}); close it first", flush=True)
+        return False
+    if "steam" not in names:
+        print("[launcher] WARNING: Steam is not running; the game will not see your Steam saves", flush=True)
+    return True
 
 
 def load_target_profile(target):
@@ -962,6 +1047,23 @@ def matches_profile(game, profile):
         return hashlib.sha256(f.read()).hexdigest() == profile.get("sha256")
 
 
+def gadget_ports():
+    """Ports of the gadgets in this player's own processes. The token is not shown to any other program."""
+    sockets = set()
+    for entry in filter(str.isdigit, _names("/proc")):
+        try:
+            with open(f"/proc/{entry}/maps") as f:
+                if "/frida-gadget-" not in f.read():
+                    continue
+            sockets.update(os.readlink(f"/proc/{entry}/fd/{fd}") for fd in _names(f"/proc/{entry}/fd"))
+        except OSError:
+            continue
+    with open("/proc/net/tcp") as f:
+        rows = [line.split() for line in f.readlines()[1:]]
+    listening = {int(row[1].split(":")[1], 16) for row in rows if row[3] == "0A" and f"socket:[{row[9]}]" in sockets}
+    return sorted(listening & set(range(GADGET_PORT, GADGET_PORT + GADGET_PORT_COUNT)))
+
+
 def find_game_gadget(profile):
     """Attach to the gadget whose process has Darkest.exe mapped, or None.
 
@@ -969,11 +1071,16 @@ def find_game_gadget(profile):
     """
     prefix = hook_prefix("windows", profile)
     manager = frida.get_device_manager()
-    for port in range(GADGET_PORT, GADGET_PORT + GADGET_PORT_COUNT):
+    for port in gadget_ports():
         address = f"127.0.0.1:{port}"
         session = None
+        patience = frida.Cancellable()  # a process can hold the port without answering
+        timer = threading.Timer(GADGET_ANSWER, patience.cancel)
+        timer.start()
         try:
-            session = manager.add_remote_device(address).attach("Gadget")
+            with patience:
+                session = manager.add_remote_device(address, **GADGET_LOGIN).attach("Gadget")
+            timer.cancel()
             found = []
             probe = session.create_script(prefix + "send(T.base.toString());")
             probe.on("message", lambda m, d: found.append(m))
@@ -987,6 +1094,7 @@ def find_game_gadget(profile):
                 return session
         except Exception:
             pass
+        timer.cancel()
         if session is not None:
             try:
                 session.detach()
@@ -997,6 +1105,17 @@ def find_game_gadget(profile):
         except Exception:
             pass
     return None
+
+
+def _scan(find, nothing, *args):
+    """What `find` finds in the mods. If it fails, the game still starts, only without this part."""
+    try:
+        return find(*args)
+    except Exception as e:
+        _log(traceback.format_exc())
+        _print_block([f"  WARNING: looking through the installed mods failed ({find.__name__}: {e}).",
+                      f"  The game starts without that part. Please report it with {LOG_PATH}"])
+        return nothing
 
 
 def load_hooks(session, target, game, game_dir, settings, args):
@@ -1010,10 +1129,15 @@ def load_hooks(session, target, game, game_dir, settings, args):
         _print_block([f"  WARNING: this {profile.get('binary_name')} is another version than the one this program knows",
                       "  (did the game update?). It runs without the hooks, so skins only change pictures."])
         return
-    skins, hero_art = discover_monster_skins(game_dir), discover_hero_art(game_dir)
-    variants = discover_variants(game_dir, settings["item_icon_mode"])
-    npc_variants, npc_paths = discover_town_npc_variants(game_dir)
-    class_files, monster_files = discover_class_files(game_dir), discover_class_files(game_dir, "monsters")
+    skins, hero_art = _scan(discover_monster_skins, {}, game_dir), _scan(discover_hero_art, {}, game_dir)
+    icons, nothing = settings["item_icon_mode"], {"sources": {}, "owners": {}, "arts": {}, "lone": {}}
+    variants = _scan(discover_variants, {"props": {}, "images": {}, "icons": icons}, game_dir, icons)
+    npc_variants, npc_paths = _scan(discover_town_npc_variants, ({}, {}), game_dir)
+    class_files, monster_files = _scan(discover_class_files, nothing, game_dir), _scan(discover_class_files, nothing, game_dir, "monsters")
+    mistakes = {p: m for p, m in art_mistakes.items() if any(p.startswith(r + os.sep) for r in mod_roots(game_dir))}
+    if mistakes:
+        _print_block(["  MISTAKES IN ART FILES of installed mods:"] +
+                     [f"    {path}: {problem}" for path, problems in mistakes.items() for problem in problems])
     print(f"[launcher] found monster skins for {len(skins)} classes, {sum(map(len, hero_art.values()))} hero skins "
           f"with their own art file, random variants for {len(variants['props'])} props and "
           f"{len(variants['images'])} pictures, town NPC variants: {npc_variants}", flush=True)
@@ -1039,21 +1163,52 @@ def load_hooks(session, target, game, game_dir, settings, args):
             _print_block([f"  [launcher] hook error loading {name}: {e}"])
 
 
+def _preloadable(gadget):
+    """A path of the gadget for LD_PRELOAD, which takes spaces and colons for the end of a path. None if there is none."""
+    if not re.search(r"[\s:]", gadget):
+        return gadget
+    folder = os.environ.get("XDG_RUNTIME_DIR", "")  # of this player alone, and emptied when they log out
+    if not os.path.isdir(folder) or re.search(r"[\s:]", folder):
+        return None
+    link = os.path.join(folder, "ddmultiskins-gadget.so")
+    try:
+        if os.path.lexists(link):
+            os.remove(link)
+        os.symlink(gadget, link)
+    except OSError:
+        return None
+    return link
+
+
 def run_proton_with_gadget(game, game_dir, settings, args):
     """Launch Proton with the Linux Frida Gadget preloaded and load hooks into it."""
-    gadget = ensure_linux_gadget()
-    if gadget is None:
-        print("[launcher] continuing data-only (no Frida Gadget)", flush=True)
+    if not linux_ready():
         return 1
-    env, proton = _proton_env(game_dir)
+    profile = load_target_profile("windows")
+    # The gadget finds the game by its version, so an unknown one must be noticed here.
+    hooks = not args.no_hooks and matches_profile(game, profile)
+    gadget = ensure_linux_gadget() if hooks else None
+    if hooks and gadget is None:
+        print("[launcher] ERROR: the game was not started, because the hooks need the Frida Gadget", flush=True)
+        return 1
+    preload = _preloadable(gadget) if hooks else None
+    if hooks and preload is None:
+        print(f"[launcher] ERROR: move this program: the hooks cannot be loaded from a folder with a space or colon in its name: {gadget}", flush=True)
+        return 1
+    try:
+        env, proton = _proton_env(game_dir)
+    except RuntimeError as e:
+        print(f"[launcher] ERROR: {e}", flush=True)
+        return 1
+    if not os.path.isdir(env["WINEPREFIX"]):
+        print("[launcher] ERROR: start the game once from Steam first, so that Steam sets it up for Proton", flush=True)
+        return 1
     stuck = stuck_wineservers(env)
     if stuck:
         pids = " ".join(map(str, stuck))
         print("[launcher] ERROR: hung wineserver(s) from an earlier launch block this Wine prefix.\n"
               f"[launcher] Close the game, then clear them with: kill -9 {pids}", flush=True)
         return 1
-    if not steam_running():
-        print("[launcher] WARNING: Steam is not running; the game will not see your Steam saves", flush=True)
     if not start_clean_wineserver(env, proton):
         return 1
     wine_log = os.path.join(TOOLS_DIR, "proton_gadget.log")
@@ -1063,46 +1218,45 @@ def run_proton_with_gadget(game, game_dir, settings, args):
         wine_log = os.path.join(LOG_DIR, "wine_crash.log")
         os.makedirs(os.path.dirname(wine_log), exist_ok=True)
         print(f"[launcher] recording Wine exceptions to {wine_log}", flush=True)
-    env["LD_PRELOAD"] = gadget
+    if hooks:
+        env["LD_PRELOAD"] = preload
     wine = os.path.join(proton, "files", "bin", "wine")
-    print(f"[launcher] Windows/Proton build: Linux Gadget {gadget}", flush=True)
-    proc = subprocess.Popen([wine, game, "-skipvalidation"], env=env, cwd=game_dir,
-                            stdout=open(wine_log, "w"),
-                            stderr=subprocess.STDOUT)
-    profile = load_target_profile("windows")
-    deadline = time.time() + 45
+    print(f"[launcher] Windows version of the game, with {os.path.basename(proton)}", flush=True)
+    with open(wine_log, "w") as out:
+        # In a session of its own, so that closing the launcher's window does not end the game.
+        proc = subprocess.Popen([wine, game, "-skipvalidation"], env=env, cwd=game_dir, start_new_session=True,
+                                stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
     session = None
-    while not _stop and time.time() < deadline:
-        session = find_game_gadget(profile)
-        if session is not None:
-            break
-        time.sleep(0.5)
-    if session is None:
-        print("[launcher] WARNING: could not connect to Frida Gadget in Proton; "
-              "game is running data-only", flush=True)
-        try:
-            while not _stop and proc.poll() is None:
-                time.sleep(0.5)
-        finally:
-            if not args.leave_game and proc.poll() is None:
-                stop_game(proc.pid)
-        return 0
-    print("[launcher] attached to Linux Gadget inside Wine game process", flush=True)
-    load_hooks(session, "windows", game, game_dir, settings, args)
     try:
+        deadline = time.time() + GADGET_WAIT
+        while hooks and not _stop and proc.poll() is None and time.time() < deadline:
+            session = find_game_gadget(profile)
+            if session is not None:
+                break
+            time.sleep(0.5)
+        if hooks and session is None and proc.poll() is not None:
+            print(f"[launcher] ERROR: the game closed before the hooks were loaded. What it said is in {wine_log}", flush=True)
+            return 1
+        if session is not None or not hooks:  # without hooks it says why
+            load_hooks(session, "windows", game, game_dir, settings, args)
+        elif not _stop:
+            _print_block([f"  WARNING: the hooks could not be loaded within {GADGET_WAIT} seconds. The game runs without them,",
+                          "  so skins only change pictures. Close it and try again.",
+                          f"  If it happens again, look at {wine_log}"])
         while not _stop:
             if proc.poll() is not None:
                 print("[launcher] game exited - closing launcher", flush=True)
                 break
             time.sleep(0.5)
     finally:
-        if not args.leave_game and proc.poll() is None:
+        if not (args.leave_game or _hung_up) and proc.poll() is None:
             print("[launcher] stopping - closing game", flush=True)
             stop_game(proc.pid)
-        try:
-            session.detach()
-        except Exception:
-            pass
+        if session is not None:
+            try:
+                session.detach()
+            except Exception:
+                pass
     return 0
 
 
@@ -1134,7 +1288,7 @@ def run(args, settings, game, game_dir):
     target = "windows" if ON_WINDOWS else "linux"
     spawned = not args.attach
     if spawned:
-        if ON_WINDOWS and not windows_ready(device):
+        if not (windows_ready(device) if ON_WINDOWS else linux_ready()):
             return 1
         # Without its number the Windows game may ask Steam to start it again, without the hooks.
         env = {"env": {"SteamAppId": "262060"}} if ON_WINDOWS else {}
@@ -1164,7 +1318,7 @@ def run(args, settings, game, game_dir):
     finally:
         if gone.is_set():
             pass
-        elif spawned and not args.leave_game:
+        elif spawned and not (args.leave_game or _hung_up):
             print("[launcher] stopping - closing game", flush=True)
             if ON_WINDOWS:
                 close_windows_game(pid, gone)
@@ -1179,6 +1333,12 @@ def run(args, settings, game, game_dir):
     return 0
 
 
+def _checker():
+    sys.modules.setdefault("launch_dd", sys.modules[__name__])  # it uses this module, which can be the main one
+    import check_mod
+    return check_mod
+
+
 def self_test():
     """Everything the program needs, short of the game: run on every release that is built."""
     print(f"DDMultiSkins {_version()}, Frida {frida.__version__}, files in {REPO}, own folder {OWN}")
@@ -1186,6 +1346,7 @@ def self_test():
         profile = load_target_profile(target)
         for path in HOOKS:
             assert len(hook_source(path, target, profile)) > 1000, path
+    assert _checker().Checker
     if sys.platform.startswith("linux"):
         assert ensure_linux_gadget()
     # Hook a harmless program, which waits for a line of input.
@@ -1210,13 +1371,19 @@ def main():
     ap.add_argument("--version", action="version", version=f"DDMultiSkins {_version()}")
     ap.add_argument("--self-test", action="store_true", help="check that the program itself works, without the game")
     ap.add_argument("--attach", type=int, metavar="PID", help="attach to a running game instead of spawning")
-    ap.add_argument("--no-hooks", action="store_true", help="spawn without loading the hook scripts")
+    ap.add_argument("--no-hooks", action="store_true", help="start the game without the hooks")
     ap.add_argument("--leave-game", action="store_true", help="keep the game running when the launcher stops")
     ap.add_argument("--crash-log", action="store_true",
                     help="record Wine exceptions to logs/wine_crash.log (Windows build on Linux)")
     ap.add_argument("--probe", type=os.path.abspath, metavar="JS",
                     help="also load a research script, e.g. frida/research/hero_layout_probe.js")
+    ap.add_argument("--check", action="store_true", help="check mods instead of starting the game: the given ones, or all")
+    ap.add_argument("mods", nargs="*", metavar="MOD", help="mod folder to check; you can also drop it on the program")
     args = ap.parse_args()
+    if args.check or args.mods:
+        global _unread
+        _unread = True
+        return _checker().main(args.mods)
     if not need_frida():
         return 1
     if args.self_test:
@@ -1226,13 +1393,16 @@ def main():
         os.makedirs(OWN, exist_ok=True)
         if not os.path.exists(SETTINGS_LOCAL_PATH):
             _first_settings()
-        print("[launcher] Keep this window open while you play. Closing it switches the hooks off.\n"
+        print("[launcher] Keep this window open while you play. Closing it switches the hooks off; the game stays open.\n"
               f"[launcher] settings: {SETTINGS_LOCAL_PATH}\n[launcher] log: {LOG_PATH}", flush=True)
+    _rotate_log()
     _log(f"[launcher] DDMultiSkins {_version()} started {time.strftime('%Y-%m-%d %H:%M:%S')}: "
          + (" ".join(sys.argv[1:]) or "no options"))
 
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, _handle_hangup)
 
     settings = load_settings()
     print_settings_help(settings)
@@ -1246,8 +1416,7 @@ def main():
         if not args.attach:
             return 1
 
-    skins = [] if args.no_hooks or game is None else check_skin_maps(game_dir)
-    global _unread
+    skins = [] if args.no_hooks or game is None else _scan(check_skin_maps, [], game_dir)
     print_skin_summary(skins)
     _unread = False  # this one stays readable while the game runs
     try:
@@ -1289,12 +1458,14 @@ def start():
             return 0
     try:
         code = main()
+    except SystemExit as e:  # a wrong option
+        code = e.code
     except Exception:
         code = 1
         text = traceback.format_exc()
         print(text + f"\n[launcher] ERROR: this should not happen. Please report it with {LOG_PATH}", flush=True)
         _log(text)
-    if (code or _unread) and sys.stdin and sys.stdin.isatty():
+    if (code or _unread) and not _hung_up and sys.stdin and sys.stdin.isatty():
         try:
             input("\nPress Enter to close this window.")
         except (EOFError, KeyboardInterrupt):

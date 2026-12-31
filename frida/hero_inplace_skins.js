@@ -31,7 +31,7 @@ const TexLoad = native("TexLoad", "pointer", ["pointer", "pointer", "int"]);
 const GetRes = native("GetRes", "pointer", ["pointer", "pointer"]);
 const spine = makeSpine();
 const fnBuf = Memory.alloc(64); fnBuf.writeByteArray(new Uint8Array(64)); // empty std::function
-// Skins with their own art file, sent by the launcher: class -> [[root, sample file, art], ...].
+// Skins with their own art file, sent by the launcher: class -> [[root, sample file, art, mod], ...].
 let artSkins = {};
 recv("hero_skins", function (m) {
   artSkins = m.payload || {};
@@ -40,7 +40,7 @@ recv("hero_skins", function (m) {
   dbg({ m: "heroArtSkins", counts });
 });
 const skinArt = enabled("art") ? makeSkinArt("heroes", spine, () => artSkins, (o) => dbg(o),
-  (cls, root) => classFiles.art(cls, normRoot(root))) : null;
+  (cls, root) => classFiles.art(cls, normRoot(root)), (s) => classFiles.uses(s[3], s[1])) : null;
 const classFiles = makeClassFiles("heroes", fileExists, (path) => {
   const handle = currentHandleBuf(path, "png"), res = handle ? GetRes(rm(), handle) : ptr(0);
   return { handle, res: res.isNull() ? null : res };
@@ -80,23 +80,6 @@ const texHandles = {};  // class-root png path -> current 16-byte handle hex
 const origTexRes = {};  // class-root png path -> original Resource* pointer (string)
 const skelHandles = {}; // class-root fx .skel path -> current 16-byte handle hex
 const origSkelRes = {}; // class-root fx .skel path -> original Resource* pointer (string)
-function hexBytes(p, n) {
-  try { const a = new Uint8Array(p.readByteArray(n)); let s = "";
-    for (let i = 0; i < a.length; i++) s += ("0" + a[i].toString(16)).slice(-2);
-    return s; } catch (e) { return null; }
-}
-function resourceEntry(handleHex) {
-  if (!handleHex || handleHex.length < 16) return null;
-  const idx = parseInt(handleHex.substring(6, 8) + handleHex.substring(4, 6) +
-                       handleHex.substring(2, 4) + handleHex.substring(0, 2), 16) | 0;
-  const gen = parseInt(handleHex.substring(14, 16) + handleHex.substring(12, 14) +
-                       handleHex.substring(10, 12) + handleHex.substring(8, 10), 16) | 0;
-  const entries = rm().add(T.off("ResourceManager.entries")).readPointer();
-  if (entries.isNull() || idx < 0) return null;
-  const entry = entries.add(idx * 0x120);
-  if (entry.add(0x114).readS32() !== gen) return null;
-  return entry;
-}
 // OBTAINASync returns the current ResourceEntryHandle for path, so this keeps
 // up with ResourceManager entry rebuilds (e.g. after loading a save).
 function currentHandleBuf(path, kind) {
@@ -111,12 +94,12 @@ function currentHandleBuf(path, kind) {
 // shared resource that the selected skin provides, so the game's existing
 // handles resolve to the skin's resource. Restore the original otherwise.
 // Returns whether the skin's resource is in use now.
-function swapOneResource(path, clsName, rel, root, handles, origRes, kind, mgr) {
+function swapOneResource(path, rel, root, handles, origRes, kind, mgr) {
   try {
     // Re-resolve the handle: save reloads can rebuild the entry table.
     const hClass = currentHandleBuf(path, kind);
     if (!hClass) return false;
-    const cur = hexBytes(hClass, 16);
+    const cur = T.hexBytes(hClass, 16);
     if (!cur) return false;
     if (handles[path] !== cur) {
       handles[path] = cur;
@@ -124,7 +107,7 @@ function swapOneResource(path, clsName, rel, root, handles, origRes, kind, mgr) 
     }
     // Wait for the load: a pending one would overwrite the swap when it lands.
     if (GetRes(mgr, hClass).isNull()) return false;
-    const entry = resourceEntry(cur);
+    const entry = T.resourceEntry(cur);
     if (!entry) return false;
     const resPtr = entry.add(0x8);
     if (!(path in origRes)) origRes[path] = resPtr.readPointer().toString();
@@ -166,7 +149,7 @@ function dressCamping(hero) {
   const known = campLooks[root];
   if (known) {
     for (const path in campLent) {
-      const res = known[path] || campOrig[path], entry = resourceEntry(campHandles[path]);
+      const res = known[path] || campOrig[path], entry = T.resourceEntry(campHandles[path]);
       if (res && entry) entry.add(8).writePointer(ptr(res));
     }
     campRoot = root;
@@ -177,9 +160,9 @@ function dressCamping(hero) {
   for (const path in campHandles) {
     const rel = "camping/" + CAMP_ICON.exec(path)[1], own = root !== "" && fileExists(normRoot(root) + "/" + rel);
     if (!own && !campLent[path]) continue;
-    if (swapOneResource(path, null, rel, root || "none", campHandles, campOrig, "png", rm())) {
+    if (swapOneResource(path, rel, root || "none", campHandles, campOrig, "png", rm())) {
       campLent[path] = true;
-      look[path] = resourceEntry(campHandles[path]).add(8).readPointer().toString();
+      look[path] = T.resourceEntry(campHandles[path]).add(8).readPointer().toString();
     } else if (own) waiting = true;
   }
   if (waiting) return;
@@ -213,11 +196,11 @@ function swapClassTextures(clsName) {
   const mgr = rm();
   for (const path in texHandles) {
     const m = splitClassPath("heroes", path);
-    if (m && m.cls === clsName) swapOneResource(path, clsName, m.rel, root, texHandles, origTexRes, "png", mgr);
+    if (m && m.cls === clsName) swapOneResource(path, m.rel, root, texHandles, origTexRes, "png", mgr);
   }
   for (const path in skelHandles) {
     const m = splitClassPath("heroes", path);
-    if (m && m.cls === clsName) swapOneResource(path, clsName, m.rel, root, skelHandles, origSkelRes, "skel", mgr);
+    if (m && m.cls === clsName) swapOneResource(path, m.rel, root, skelHandles, origSkelRes, "skel", mgr);
   }
 }
 // A texture handle remembers the Resource* it resolved to at +0x8 and never asks
@@ -233,7 +216,7 @@ function refreshSkillIcons(cls) {
     const last = levels.add(8).readPointer();
     for (let skill = levels.readPointer(); skill.compare(last) < 0; skill = skill.add(size)) {
       const handle = skill.add(icon);
-      if (handle.add(8).readPointer().isNull() || !resourceEntry(hexBytes(handle, 16))) continue;
+      if (handle.add(8).readPointer().isNull() || !T.resourceEntry(T.hexBytes(handle, 16))) continue;
       handle.add(8).writePointer(ptr(0));
       refreshed++;
     }
@@ -247,7 +230,7 @@ function classFx(path) {
   const handle = currentHandleBuf(path, "skel");
   let res = GetRes(rm(), handle);
   // The class entry may be lent to a skin: use the resource it came with.
-  if (path in origSkelRes && skelHandles[path] === hexBytes(handle, 16)) res = ptr(origSkelRes[path]);
+  if (path in origSkelRes && skelHandles[path] === T.hexBytes(handle, 16)) res = ptr(origSkelRes[path]);
   return { handle, res };
 }
 function slotSkeletons(sprite) {
@@ -478,7 +461,6 @@ Interceptor.attach(T.fn("SetColour"), { // Actor::SetColourVariation
       // Monsters keep their class elsewhere, so this is only valid for heroes.
       const cls = actor.add(T.off("Actor.class")).readPointer();
       if (cls.isNull() || !isHeroClass(cls)) return;
-      const isHero = true;
       // Class-wide resources follow the skin that was applied last.
       const clsName = text(cls.add(0x48), 64);
       try {
@@ -494,7 +476,7 @@ Interceptor.attach(T.fn("SetColour"), { // Actor::SetColourVariation
       const sprite = actor.add(T.off("Actor.sprite")).readPointer();
       // Without a sprite the hero is not in a raid, and neither are the class's effects.
       if (skinArt) skinArt.wear(actor, cls, clsName, curSkinRootByClass[clsName], !sprite.isNull());
-      dbg({ m: "variation", cls: clsName, isHero, index, root: curSkinRootByClass[clsName], sprite: sprite.toString(), states: sprite.isNull() ? -1 : stateCount(sprite).count });
+      dbg({ m: "variation", cls: clsName, index, root: curSkinRootByClass[clsName], sprite: sprite.toString(), states: sprite.isNull() ? -1 : stateCount(sprite).count });
       if (sprite.isNull() || !enabled("skeletons")) return;
       queueActor(cls, sprite, index);
       this.sprite = sprite;
@@ -570,7 +552,7 @@ if (enabled("shared")) Interceptor.attach(T.fn("TexLoad"), { // TextureFactory::
     try {
       if (!this.out || !this.path) return;
       if (CAMP_ICON.test(this.path)) {
-        const handle = hexBytes(this.out, 16);
+        const handle = T.hexBytes(this.out, 16);
         if (campHandles[this.path] !== handle) { // the game loads them with a save, as new entries
           campHandles[this.path] = handle;
           delete campOrig[this.path];
@@ -580,7 +562,7 @@ if (enabled("shared")) Interceptor.attach(T.fn("TexLoad"), { // TextureFactory::
         }
       }
       if (!isSharedPath(this.path)) return;
-      if (!(this.path in texHandles)) texHandles[this.path] = hexBytes(this.out, 16);
+      if (!(this.path in texHandles)) texHandles[this.path] = T.hexBytes(this.out, 16);
     } catch (e) {}
   }
 });
@@ -594,7 +576,7 @@ if (enabled("shared")) Interceptor.attach(T.fn("SpineDataCreate"), { // SpineDat
       if (!this.out || !this.path) return;
       if (!isSharedPath(this.path)) return;
       if (!(this.path in skelHandles)) {
-        skelHandles[this.path] = hexBytes(this.out, 16);
+        skelHandles[this.path] = T.hexBytes(this.out, 16);
         if (this.path.indexOf("heroes/crusader") >= 0 || this.path.indexOf("/fx/") >= 0)
           dbg({ m: "skelRec", path: this.path, h: skelHandles[this.path] });
       }

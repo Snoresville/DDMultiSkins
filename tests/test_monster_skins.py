@@ -18,8 +18,10 @@ with FakeGame() as fake:
     # files cannot be found) and a duplicate.
     game.make_class("brute", BASE, [SMITE, PLAIN_FX], [MONSTER + "brute_A//", MONSTER + "brute_B//"])
     mods = [MONSTER + f"mod_{k}/" for k in "DEFGHI"]
-    found = [[root, root + "anim/t.png", None] for root in mods + [MONSTER + "disabled/", MONSTER + "brute_A/"]]
-    game.add_files([s[1] for s in found if "disabled" not in s[0]] + [
+    found = [[root, root + "anim/t.png", None, mod] for root, mod in
+             [(m, "Test") for m in mods] + [(MONSTER + "disabled/", "Off"), (MONSTER + "brute_A/", "Test"), (mods[0], "Off")]]
+    game.enable_mods(["mods/Test/"])
+    game.add_files(["mods/Test/" + s[1] for s in found if s[3] == "Test"] + [
         MONSTER + "mod_D/anim/brute.sprite.idle.skel", MONSTER + "mod_D/fx/brute.sprite.smite.skel",
         MONSTER + "mod_E/fx/brute.sprite.smite.skel"])
     fake.load_hook("monster_multiskin.js")

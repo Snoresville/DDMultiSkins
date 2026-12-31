@@ -38,6 +38,7 @@ def skin(root, folder, cls):
 
 
 def problems(mod):
+    write(mod + "/project.xml")
     return check_mod.Checker(mod, game_dir).run().problems
 
 
@@ -68,6 +69,7 @@ with tempfile.TemporaryDirectory() as steam:
 
     # ---- a good mod
     good = game_dir + "/mods/Good"
+    write(good + "/project.xml")
     skin(good, "heroes/knight/knight_A", "knight")
     new = skin(good, "heroes/knight/my_knight_B", "knight")
     sprite(new + "/anim", "knight", "idle")
@@ -264,6 +266,26 @@ with tempfile.TemporaryDirectory() as steam:
     mistake("WARNING", "panels/icons_equip/trinket/inv_trinket+rng", "no picture of that name to stand in for, in the game or an installed mod",
             lambda bad: png(f"{bad}/panels/icons_equip/trinket/inv_trinket+rng/a.png"))
 
+    for typo in ('combat_skill .id "smite" .anim "idle"', 'combat_skils: .id "smite"'):
+        mistake("WARNING", ART, "ignored, it must start with a known word and a colon: " + typo, art('commonfx: .deathfx x\n// a note\ncombat_skill: .id "smite" .anim "idle"\n' + typo))
+    mistake("ERROR", ART, ".area_pos_offset needs two numbers, not '-50.0.1 0'; 0 0 is used", art('combat_skill: .id "smite" .anim "idle" .area_pos_offset -50.0.1 0'))
+
+    # ---- a mod that is put together wrong
+    def moved(there):
+        return lambda bad: os.makedirs(os.path.dirname(f"{bad}/{there}"), exist_ok=True) or \
+            os.rename(skin(f"{steam}/whole{next(number)}", B, "knight"), f"{bad}/{there}")
+
+    mistake("ERROR", "hero", "must be called heroes", moved("hero/knight/knight_B"))
+    mistake("ERROR", "Heroes", "must be called heroes", moved("Heroes/knight/knight_B"))
+    mistake("ERROR", "MyMod", "heroes/ must be in the mod's own folder, not in a folder inside it", moved("MyMod/" + B))
+    upper = f"{steam}/bad{next(number)}"
+    os.rename(skin(upper, B, "knight") + "/anim", f"{upper}/{B}/Anim")
+    check("Anim is not anim", ("ERROR", B + "/Anim", "must be called anim") in problems(upper))
+    bare = f"{steam}/bare"
+    skin(bare, B, "knight")
+    check("a mod without project.xml is unknown to the game", check_mod.Checker(bare, game_dir).run().problems,
+          [("ERROR", ".", "no project.xml, so the game does not know this mod")])
+
     # ---- the command
     code, text = run("--llm", steam + "/bad0")
     check("errors give exit code 1 and one line each", [code, text.splitlines()],
@@ -271,8 +293,13 @@ with tempfile.TemporaryDirectory() as steam:
     check("warnings alone do not", run("--llm", steam + "/bad1")[0], 0)
     text = run(steam + "/bad0")[1]
     check("the normal report has the skin and the error", ["knight_B  [added]" in text, "Errors: these do not work" in text, "1 error, 0 warnings" in text], [True] * 3)
+    sys.argv, out = ["DDMultiSkins", steam + "/bad0"], io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = launcher.main()
+    check("the program checks a folder that is dropped on it", [code, "knight_B  [added]" in out.getvalue()], [1, True])
     launcher.resolve_game_path = lambda settings: print("[launcher] ERROR: not found")
     with contextlib.redirect_stderr(io.StringIO()):
         code, text = run("--llm", good)
-    check("without the game the first line is still the result", text.split()[0] in ("OK", "WARN", "FAIL"))
+        check("without the game nothing is said about how a mod compares to it", [code, text], [0, "OK mods=1 skins=3 errors=0 warnings=0\n"])
+        check("... but its own mistakes are found", run("--llm", steam + "/bad0")[0], 1)
 finish()

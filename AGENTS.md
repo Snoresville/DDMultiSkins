@@ -19,9 +19,9 @@ Act liberally in creating logging for the feature under test, and use the agenti
 - source: Not present upon initial clone. Git-ignored; copies of the game's programs for both systems, to read with `objdump` and for the tests. Never commit them.
 - windows_test.py: Checks on Windows itself whether Frida can start and hook the game. `docs/WINDOWS.md` is the handoff for that work; read it when running on Windows.
 - check_mod.py: Checks a mod folder for files that will not work. Run `python3 check_mod.py --llm <mod folder>` after changing `mod/` or when a skin misbehaves; the first line is `OK`, `WARN` or `FAIL`.
-- tests: Automated tests, run with `python3 tests/run.py` in about 20 seconds. Run them after changing a hook, `frida/targets.json`, `launch_dd.py` or `check_mod.py`, and add a check for each bug fixed. They do not replace testing in the game.
-- mod: A prototype mod that demonstrates the minimum amount of verifiable work. It still contains art of other people, so it is not part of a release; do not add more.
-- demo: `make_demo.py` draws our own test skin, so that examples need nobody else's art.
+- tests: Automated tests, run with `python3 tests/run.py` in about 20 seconds. GitHub does not have the game and skips most of them. Run them after changing a hook, `frida/targets.json`, `launch_dd.py` or `check_mod.py`, and add a check for each bug fixed. They do not replace testing in the game.
+- mod: The test mod: one thing for each feature, with its name written on it. Everything in it is drawn by `demo/`; never add art of the game or of other people. For a new feature, add something to `demo/make_mod.py`.
+- demo: `make_demo.py` draws the first paper crusader, `make_mod.py` everything else in `mod/`.
 - release, VERSION, CHANGELOG.md: The downloadable program. The README describes how to make a release; add changes that players notice to `CHANGELOG.md`.
 
 ## Git

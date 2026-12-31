@@ -19,6 +19,10 @@ import launch_dd as launcher
 
 KINDS = ("heroes", "monsters")
 PARTS = ("anim", "fx", "icons_equip", "ui")
+# The lines in the game's own art files
+ART_LINES = ("skill", "combat_skill", "riposte_skill", "defending_area_pos_offset", "commonfx", "weapon", "armour", "rendering",
+             "act_out_display", "combat_move_skill", "audio_modifier", "battle_stage", "captor_full", "display_modifier",
+             "health_bar", "shape_shifter")
 # Hero skins are found by the game itself, with this pattern: (.*)<class>_([A-Z])/
 SKIN_NAME = r".*%s_[A-Z]$"
 
@@ -70,10 +74,15 @@ class Checker:
         self.variants = []  # (file it stands in for, [variant, ...])
         self.used = []      # files the launcher or the game takes from the mod's skins
 
-    def error(self, path, message):
+    def error(self, path, message, compared=False):
+        """compared: this can only be said next to the game's files."""
+        if compared and not self.game:
+            return
         self.problems.append(("ERROR", self.inside(path), message))
 
-    def warn(self, path, message):
+    def warn(self, path, message, compared=False):
+        if compared and not self.game:
+            return
         self.problems.append(("WARNING", self.inside(path), message))
 
     def inside(self, path):
@@ -143,9 +152,9 @@ class Checker:
             elif launcher._png_size(path) is None:
                 self.error(path, "not a PNG picture")
             elif skills and m[1] not in skills:
-                self.warn(path, f"not used, there is no camping skill called {m[1]}")
+                self.warn(path, f"not used, there is no camping skill called {m[1]}", compared=True)
             elif skills and cls not in skills[m[1]]:
-                self.warn(path, f"not used, {cls} does not have the camping skill {m[1]}")
+                self.warn(path, f"not used, {cls} does not have the camping skill {m[1]}", compared=True)
             else:
                 used += 1
         return used
@@ -215,24 +224,24 @@ class Checker:
         lone = [p for p in lone if launcher.effect_source(
             os.path.join(fx, p + ".png"), launcher.effect_sizes(roots, kind, cls, p), "own") is None]
         if lone:
-            self.warn(fx, "not used, does not fit the class's effect: add its .skel and .atlas: " + some(map(pose, lone)))
+            self.warn(fx, "not used, does not fit the class's effect: add its .skel and .atlas: " + some(map(pose, lone)), compared=True)
 
         # Compared with the class: all pictures there, no names the class never plays.
         known = self.class_poses(kind, cls, "anim") or self.class_poses(kind, cls, "anim", others=True)
         has_art = art_name in art_files
         if not known:
             if not self.is_class(kind, cls):
-                self.warn(folder, f"no {kind[:-1] if kind == 'monsters' else 'hero'} called {cls} in the game or an installed mod")
+                self.warn(folder, f"no {kind[:-1] if kind == 'monsters' else 'hero'} called {cls} in the game or an installed mod", compared=True)
         else:
             pictures = {pose(n) for n in sets[".png"]}
             without = sorted(set(known) - pictures - {pose(n) for n in sets[".skel"]})
             if without:
-                self.warn(anim, "has no picture for: " + some(without))
+                self.warn(anim, "has no picture for: " + some(without), compared=True)
             extra = sorted((pictures | {pose(n) for n in sets[".skel"]}) - set(known))
             pages = {pose(p) for n in sets[".atlas"] for p in atlas_pages(os.path.join(anim, n + ".atlas"))[0]}
             extra = [e for e in extra if not (e in pages and e not in {pose(n) for n in sets[".skel"]})]
             if extra and not has_art:
-                self.warn(anim, "not used, the class has no such animation (a new one needs an art file): " + some(extra))
+                self.warn(anim, "not used, the class has no such animation (a new one needs an art file): " + some(extra), compared=True)
         if art_files and not has_art:
             self.warn(os.path.join(folder, art_files[0]), "ignored, it must be called " + art_name)
         art = self.check_art(os.path.join(folder, art_name), kind, cls, in_dlc) if has_art else None
@@ -265,6 +274,8 @@ class Checker:
     def check_art(self, path, kind, cls, in_dlc):
         folder = os.path.dirname(path)
         art = launcher.read_skin_art(folder, os.path.basename(path))
+        for problem in launcher.art_mistakes.get(path, []):
+            self.error(path, problem)
         if in_dlc:
             self.error(path, "the launcher does not look for art files inside dlc/: move the skin to " + kind + "/ in the mod")
         lines = re.findall(r"^\s*(skill|combat_skill|riposte_skill):(.*)$", read(path).decode("utf-8-sig", "replace"), re.M)
@@ -277,6 +288,10 @@ class Checker:
                 self.warn(path, f"{line} {m[1]} is listed twice, the last line is used")
             else:
                 seen.add((line == "riposte_skill", m[1]))
+        known = "|".join(ART_LINES)
+        for line in read(path).decode("utf-8-sig", "replace").splitlines():
+            if re.match(r"\s*[^\s/]", line) and not re.match(rf"\s*({known}):", line):
+                self.warn(path, "ignored, it must start with a known word and a colon: " + line.strip()[:60])
         if not lines and art["defend"] is None:
             self.warn(path, "changes nothing: no " + ("combat_skill:" if kind == "heroes" else "skill:") + " or riposte_skill: lines")
 
@@ -305,17 +320,17 @@ class Checker:
                     if i in far[index]:
                         self.notes.append(f"{self.inside(path)}: {label} {i} only exists with another installed mod enabled")
                     elif near[0] or far[0]:
-                        self.error(path, f"{cls} has no {label} called {i}")
+                        self.error(path, f"{cls} has no {label} called {i}", compared=True)
                 names = dict(zip(launcher.SKILL_ART_NAMES, values["names"]))
                 if not names["anim"]:
                     self.warn(path, f"{label} {i} has no .anim, so no animation will play")
                 elif skeletons["anim"] and not exists(names["anim"], "anim") and (table, i, names["anim"]) not in self.game_anims(kind, cls):
-                    self.error(path, f"{label} {i}: no animation called {names['anim']}")
+                    self.error(path, f"{label} {i}: no animation called {names['anim']}", compared=True)
                 if names["fx"] and not exists(names["fx"], "fx"):
-                    self.error(path, f"{label} {i}: no effect called {names['fx']}")
+                    self.error(path, f"{label} {i}: no effect called {names['fx']}", compared=True)
                 for field in launcher.SKILL_ART_NAMES[2:]:
                     if names[field] and not exists(names[field], "fx") and not shared(names[field]):
-                        self.error(path, f"{label} {i}: no effect called {names[field]} (.{field})")
+                        self.error(path, f"{label} {i}: no effect called {names[field]} (.{field})", compared=True)
         self.used.append(path)
         return art
 
@@ -385,7 +400,7 @@ class Checker:
                            f"move the variants to props/shared/curios/{drawn}/ and name the files after it")
             original = next((p for p in (os.path.join(r, key) for r in roots) if os.path.isfile(p)), None)
             if not original:
-                self.warn(os.path.join(self.mod, os.path.dirname(key)), f"no {name}.skel to stand in for, in the game or an installed mod")
+                self.warn(os.path.join(self.mod, os.path.dirname(key)), f"no {name}.skel to stand in for, in the game or an installed mod", compared=True)
             size = launcher._atlas_size(original[:-5] + ".atlas") if original else None
             for folder in (os.path.join(self.mod, f) for f in folders):
                 self.check_sprites(folder, "props", name, "")
@@ -402,7 +417,7 @@ class Checker:
             original = next((p for p in (os.path.join(r, key) for r in roots) if os.path.isfile(p)), None)
             size = launcher._png_size(original) if original else None
             if not original:
-                self.warn(os.path.join(self.mod, key[:-4]), "no picture of that name to stand in for, in the game or an installed mod")
+                self.warn(os.path.join(self.mod, key[:-4]), "no picture of that name to stand in for, in the game or an installed mod", compared=True)
             for path in (os.path.join(self.mod, p) for p in pictures):
                 have = launcher._png_size(path)
                 if have is None:
@@ -433,6 +448,26 @@ class Checker:
             if fallback:
                 self.warn(os.path.join(self.mod, folder), "not listed in modfiles.txt, so the game uses its own: " + some(fallback))
 
+    def check_layout(self):
+        """Folders where the game and the launcher do not look."""
+        if not any(os.path.isfile(os.path.join(self.mod, "project" + end)) for end in (".xml", ".json")):
+            self.error(self.mod, "no project.xml, so the game does not know this mod")
+        meant = {"hero": "heroes", "monster": "monsters"}
+        for depth, names in ((1, KINDS), (4, PARTS + ("camping",))):
+            for root in self.own:
+                for path in glob.glob(os.path.join(glob.escape(root), *["*"] * depth, "")):
+                    name = os.path.basename(path.rstrip("/\\"))
+                    right = meant.get(name.lower(), name.lower()) if depth == 1 else name.lower()
+                    kind = os.path.relpath(path, root).split(os.sep)[0].lower()
+                    if right in names and right != name and (depth == 1 or meant.get(kind, kind) in KINDS):
+                        self.error(path, f"must be called {right}")
+        if not (self.skins or self.classes or self.towns or self.variants):
+            for depth in (1, 2):
+                for path in glob.glob(os.path.join(glob.escape(self.mod), *["*"] * depth, "")):
+                    inside = [k for k in KINDS if os.path.isdir(os.path.join(path, k))]
+                    if inside and path.rstrip("/\\") not in self.own:
+                        self.error(path, f"{' and '.join(k + '/' for k in inside)} must be in the mod's own folder, not in a folder inside it")
+
     def run(self):
         for root in self.own:
             for kind in KINDS:
@@ -447,6 +482,7 @@ class Checker:
         self.check_towns()
         self.check_variants()
         self.check_modfiles()
+        self.check_layout()
         self.problems.sort(key=lambda p: (p[0] != "ERROR", p[1]))
         return self
 
@@ -503,24 +539,27 @@ def report_llm(checkers):
         print("\t".join(row))
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("mods", nargs="*", metavar="MOD", help="mod folder, or its name inside the game's mods/")
     parser.add_argument("--llm", action="store_true", help="only OK, or one line per problem")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     with contextlib.redirect_stdout(sys.stderr):  # keep the launcher's messages out of the result
         game = launcher.resolve_game_path(launcher.load_settings())
     game_dir = launcher.game_dir_for(game) if game and os.path.exists(game) else None
     if game_dir is None:
-        print("WARNING: game not found, so the mod is checked without comparing it to the game", file=sys.stderr)
+        print("WARNING: game not found, so only the mod itself is checked, not whether it fits the game", file=sys.stderr)
     installed = os.path.join(game_dir, "mods") if game_dir else ""
     mods = args.mods or [os.path.join(installed, m) for m in listing(installed) if os.path.isdir(os.path.join(installed, m))]
     folders = [m if os.path.isdir(m) else os.path.join(installed, m) for m in mods]
     for given, folder in zip(mods, folders):
         if not os.path.isdir(folder):
-            parser.error(f"no such mod folder: {given}")
+            print(f"ERROR: this is not a mod's folder: {given}" +
+                  (". Unpack it first" if given.lower().endswith((".zip", ".7z", ".rar", ".gz")) else ""), file=sys.stderr)
+            return 2
     if not folders:
-        parser.error("no mods found, give a mod folder")
+        print("ERROR: no mods found, give a mod folder", file=sys.stderr)
+        return 2
     checkers = [Checker(os.path.abspath(f), game_dir).run() for f in folders]
     if args.llm:
         report_llm(checkers)

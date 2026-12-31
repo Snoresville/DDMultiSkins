@@ -75,6 +75,33 @@ with FakeGame() as fake:
     game.visit_building("inn")
     check("... the one of this save", now("inn"), pictures("inn"))
 
+# ---- once_per_visit: a look stays until the party has been in a dungeon
+with FakeGame() as fake:
+    game = fake.game
+    many = {"inn": [f"look_{i}" for i in range(8)], "provision": [f"cook_{i}" for i in range(8)]}
+    game.add_files([f for b, looks in many.items() for look in ["", *looks] for f in pictures(b, look)])
+    fake.load_hook("town_npc_randomizer.js")
+    fake.post_town_npcs({"variants": many, "paths": folders, "mode": "once_per_visit"})
+
+    def visit():
+        time.sleep(AGAIN)
+        game.visit_building("inn")
+        game.visit_provision()
+        return [game.current(pictures(b)[0]) for b in many]
+
+    visits = []
+    for _ in range(6):
+        visits.append([visit(), visit()])
+        game.enter_area("corridor", [])
+    for p in pictures("inn"):
+        game.rebuild_resource(p)
+    after = visit()
+    for p in pictures("inn"):  # loading a save in the same visit
+        game.rebuild_resource(p)
+    check("once_per_visit: the same look all visit long", [a == b for a, b in visits], [True] * 6)
+    check("... and new ones after an expedition", [len({v[0][i] for v in visits}) > 1 for i in (0, 1)], [True, True])
+    check("... also after loading the save", visit(), after)
+
 # ---- two people in one building
 WAGON = TOWN + "buildings/nomad_wagon/"
 LADY = ["nomad_wagon.character.png", "nomad_wagon.dd.character.png", "comet_trinket_supply_switch.png"]

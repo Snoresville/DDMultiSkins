@@ -4,7 +4,7 @@
 //
 // Each building can have variant folders under
 // campaign/town/buildings/<building>/<variant>/ containing the paired
-// <building>.character.png and <building>.dd.character.png. On town activation
+// <building>.character.png and <building>.dd.character.png. When the building opens,
 // one folder is picked uniformly at random and the two base texture resources
 // have their ResourceEntry+0x8 Resource* swapped to that folder's textures.
 // With no variant folders, the base files remain in place. Two buildings hold two people
@@ -22,41 +22,13 @@ const spine = makeSpine();
 let variants = {}; // person -> [folder, ...], from every installed mod
 let npcPaths = {}; // person -> base game dir
 let people = {};   // person -> { building, pictures, button }, for those who share a building
-let mode = "on_building_enter"; // "on_building_enter" | "on_person_switch" | "once_per_visit" | "every_activation"
-const onEntering = () => mode === "on_building_enter" || mode === "on_person_switch";
-function setMode(m) {
-  mode = m;
-  if (!onEntering() && !T.fn("TownSetInputActive")) {
-    send({ m: "modeUnsupported", requested: mode, using: "on_building_enter", target: T.target });
-    mode = "on_building_enter";
-  }
-}
-let lastTownInstance = null;
+let mode = "on_building_enter"; // "on_building_enter" | "on_person_switch" | "once_per_visit"
+let kept = {};     // person -> the folder picked in this town visit, for "once_per_visit"
 let currentBuilding = null;
 let lastBuildingRoll = {}; // building -> timestamp (ms)
 let dbgCount = 0;
 function dbg(o) { if (dbgCount < 400) { dbgCount++; try { send(o); } catch (e) {} } }
 
-function hexBytes(p, n) {
-  try {
-    const a = new Uint8Array(p.readByteArray(n));
-    let s = "";
-    for (let i = 0; i < a.length; i++) s += ("0" + a[i].toString(16)).slice(-2);
-    return s;
-  } catch (e) { return null; }
-}
-function resourceEntry(handleHex) {
-  if (!handleHex || handleHex.length < 16) return null;
-  const idx = parseInt(handleHex.substring(6, 8) + handleHex.substring(4, 6) +
-                       handleHex.substring(2, 4) + handleHex.substring(0, 2), 16) | 0;
-  const gen = parseInt(handleHex.substring(14, 16) + handleHex.substring(12, 14) +
-                       handleHex.substring(10, 12) + handleHex.substring(8, 10), 16) | 0;
-  const entries = rm().add(T.off("ResourceManager.entries")).readPointer();
-  if (entries.isNull() || idx < 0) return null;
-  const entry = entries.add(idx * 0x120);
-  if (entry.add(0x114).readS32() !== gen) return null;
-  return entry;
-}
 // OBTAINASync returns the current ResourceEntryHandle for path.
 function currentHandleBuf(path) {
   try {
@@ -81,7 +53,9 @@ function rerollTownNpcs(onlyBuilding, onlyWho) {
     const prefix = (npcPaths[who] || ("campaign/town/buildings/" + person.building)) + "/";
     // Asked every time: the mod may be disabled in this save.
     const opts = variants[who].filter((d) => person.pictures.every((file) => spine.fileExists(prefix + d + "/" + file)));
-    const folder = opts.length ? opts[Math.floor(Math.random() * opts.length)] : null;
+    const same = mode === "once_per_visit" && opts.includes(kept[who]);
+    const folder = same ? kept[who] : opts.length ? opts[Math.floor(Math.random() * opts.length)] : null;
+    kept[who] = folder;
     for (const file of person.pictures.concat(person.button || [])) lend(who, prefix, folder, file);
   }
 }
@@ -92,14 +66,14 @@ function lend(who, prefix, folder, file) {
     if (!spine.fileExists(basePath)) return; // from a DLC that is not there
     const hBase = currentHandleBuf(basePath);
     if (!hBase) return;
-    const cur = hexBytes(hBase, 16);
+    const cur = T.hexBytes(hBase, 16);
     if (handles[basePath] !== cur) { // loading a save builds the entry anew
       handles[basePath] = cur;
       delete origRes[basePath];
     }
     // Wait for the load: a pending one would overwrite the swap when it lands.
     if (GetRes(mgr, hBase).isNull()) return;
-    const entry = resourceEntry(cur);
+    const entry = T.resourceEntry(cur);
     if (!entry) return;
     const resPtr = entry.add(0x8);
     if (!(basePath in origRes)) origRes[basePath] = resPtr.readPointer().toString();
@@ -121,7 +95,6 @@ function lend(who, prefix, folder, file) {
 attachNamed("NoveltyVisitBuilding", { // NoveltyTracker::visitBuilding
   onEnter(args) {
     try {
-      if (!onEntering()) return;
       const building = text(T.arg(this, args, 1), 64);
       if (!building) return;
       const now = Date.now();
@@ -136,7 +109,6 @@ attachNamed("NoveltyVisitBuilding", { // NoveltyTracker::visitBuilding
 
 attachNamed("ActivityLogOnEnterStart", { // TownUI::Panel::ActivityLog::OnEnterStart()
   onEnter() {
-    if (!onEntering()) return;
     dbg({ m: "buildingEnter", building: "activity_log" });
     rerollTownNpcs(null, "activity_log");
   }
@@ -169,7 +141,6 @@ let lastNpcRoll = {}; // npc -> timestamp (ms)
 attachNamed("ProvisionOnEnterStart", { // TownUI::Panel::ProvisionSelect::OnEnterStart()
   onEnter(args) {
     try {
-      if (!onEntering()) return;
       const now = Date.now();
       if (lastNpcRoll.provision && now - lastNpcRoll.provision < 800) return;
       lastNpcRoll.provision = now;
@@ -179,20 +150,8 @@ attachNamed("ProvisionOnEnterStart", { // TownUI::Panel::ProvisionSelect::OnEnte
   }
 });
 
-attachNamed("TownSetInputActive", { // TownController::SetInputActive(bool)
-  onEnter(args) {
-    try {
-      if ((T.arg(this, args, 1).toInt32() & 0xff) === 0) return;
-      if (onEntering()) return;
-      const tc = T.g("TownController");
-      if (!tc) return;
-      const inst = tc.readPointer(); // TownController::s_Instance
-      if (mode === "once_per_visit" && lastTownInstance && inst.equals(lastTownInstance)) return;
-      lastTownInstance = inst;
-      rerollTownNpcs();
-    } catch (e) { dbg({ m: "activationErr", err: String(e) }); }
-  }
-});
+// The visit is over once the party is in a dungeon.
+attachNamed("AreaEnter", { onEnter() { kept = {}; } });
 
 // Filter by type: recv() fires once, and the launcher posts "skins" first.
 recv("town_npcs", function (m) {
@@ -200,7 +159,7 @@ recv("town_npcs", function (m) {
     variants = m.payload.variants || {};
     npcPaths = m.payload.paths || npcPaths;
     people = m.payload.people || {};
-    setMode(m.payload.mode || "on_building_enter");
+    mode = m.payload.mode || mode;
     const counts = {};
     for (const b in variants) counts[b] = variants[b].length;
     send({ m: "npcConfig", mode, counts });

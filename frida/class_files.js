@@ -147,6 +147,13 @@ function makeClassFiles(kind, fileExists, loadPicture, dbg) {
   }
 
   return {
+    // Whether the game takes this file from this mod: it is enabled, and none before it has the file.
+    uses(mod, file) {
+      try {
+        const holder = first(roots(), file);
+        return holder !== null && holder.name === mod;
+      } catch (e) { dbg({ m: "classFileErr", err: String(e) }); return false; }
+    },
     // The skeleton to use instead of the class's file `base`, or null to keep that one.
     skeleton: (base, skinRoot) => ask(findSkeleton, base, skinRoot),
     // The same for an effect, icon or other picture of the class.

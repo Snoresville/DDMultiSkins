@@ -5,10 +5,11 @@
 // before the game reads them for an actor, and put back for one whose skin has none.
 //
 // kind:  "heroes" or "monsters"
-// skins: class name -> [[root, sample file, art or null], ...], as sent by the launcher
+// skins: class name -> [[root, sample file, art or null, mod], ...], as sent by the launcher
 // classArt(name, root, cls): the class's art file this skin was made for, or null when
 // that is the one the game uses (class_files.js)
-function makeSkinArt(kind, spine, skins, dbg, classArt = () => null) {
+// inUse(skin): whether the game takes this skin from this mod in this save
+function makeSkinArt(kind, spine, skins, dbg, classArt, inUse) {
   const CLASS = kind === "heroes" ? "Actor.class" : "Monster.class";
   const NAMES = 8, NAME_SIZE = 0x40; // .anim, .fx, .targfx ... .misstargchestfx
   const PATH = 512;
@@ -33,8 +34,7 @@ function makeSkinArt(kind, spine, skins, dbg, classArt = () => null) {
   const exists = (path) => { try { return spine.fileExists(path); } catch (e) { return false; } };
   const trim = (path) => path.replace(/\/+/g, "/").replace(/\/$/, "");
   const base = (path) => path.substring(path.lastIndexOf("/") + 1);
-  // Only skins whose mod is enabled in this save: the sample file must resolve.
-  const withArt = (name) => (skins()[name] || []).filter((s) => s[2] && exists(s[1]));
+  const withArt = (name) => (skins()[name] || []).filter((s) => s[2] && inUse(s));
 
   // ---- values per skill
   const hexOf = (bytes) => Array.from(bytes, (b) => ("0" + b.toString(16)).slice(-2)).join("");
@@ -206,7 +206,7 @@ function makeSkinArt(kind, spine, skins, dbg, classArt = () => null) {
     allocate,
     // An actor put on a skin. loaded: the class's raid assets are in memory.
     wear(actor, cls, name, root, loaded) {
-      const s = root && (skins()[name] || []).find((s) => trim(s[0]) === trim(root));
+      const s = root && withArt(name).find((s) => trim(s[0]) === trim(root));
       const own = (s && s[2]) || null, lent = root && classArt(name, root, cls);
       // What the skin's own file does not list comes from the file it was made for.
       const art = !lent ? own : !own ? lent : Object.assign({}, own, {

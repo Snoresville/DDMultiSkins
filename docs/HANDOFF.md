@@ -1,11 +1,12 @@
 # Handoff: DDMultiSkins
 
-Date: 2026-12-23, last updated 2026-12-26
+Date: 2026-12-23, last updated 2026-12-31
 Target: Darkest Dungeon 1 (2016, Red Hook Studios), Steam app 262060
-Current state: see [Effects, icons and monsters on Windows](#effects-icons-and-monsters-on-windows-2026-12-26) and [Monster art files and Linux mod titles](#monster-art-files-and-linux-mod-titles-2026-12-26). Earlier sections are kept as history; addresses in them are for the Linux build.
-Primary artifact: `_linux/darkest.bin.x86_64`
-SHA-256: `3676b45190f71c6cbb0c8f79f0ff4e557571359dd5eb2b588cc76c12c1705e09`
+Main target: `_windows/win64/Darkest.exe`, under Proton and on Windows. The Linux build has the names of its functions, so it is used to find them. The SHA-256 of both is in `frida/targets.json`.
+How to read this: the newest sections describe the current state. Everything before [Windows hook port](#windows-hook-port-2026-12-26) is history, with addresses of the Linux build.
 Tools: REA 7.1.0 (Hopper Disassembler provider, Frida runtime), frida-python 17.32.1, ImageMagick
+
+The tests below name skins that are no longer in `mod/`.
 
 ## Goal
 
@@ -15,15 +16,12 @@ Multi-skin support for DD1 with **per-skin Spine skeletons**: skins may ship the
 
 | Path | Contents |
 |---|---|
-| `mod/` | Prototype mod `ZZPrototype`, symlinked into the game's `mods/` folder. Extra crusader skins, monster skins and town NPC art. |
+| `mod/` | Prototype mod `ZZPrototype`, symlinked into the game's `mods/` folder. Our own drawings, one thing for each feature; made by `demo/make_mod.py`. |
 | `frida/hero_inplace_skins.js` | Current hero-side script: in-place SpineData rebuild per skin slot (actor sprite, panel preview). |
 | `frida/monster_multiskin.js` | Adds mod skins to monster classes and dresses each monster in a random one at spawn. |
 | `frida/targets.json`, `frida/targets.js` | Per-build addresses, offsets and shared helpers. |
 | `frida/research/` | Probes used to map the engine; `anim_trace.js` records every animation bind. |
 | `launch_dd.py` | Spawns/attaches the game under Frida with all hooks preloaded; writes `logs/launcher.log`. |
-| `docs/re-brief.md` | RE brief: question, target, boundary, done criteria. |
-| `docs/re-result-note.md` | Claims with addresses/symbols and REA Evidence IDs. |
-| `docs/re-evidence/` | Exported REA evidence bundle (146 records). |
 
 ## How to run
 
@@ -155,7 +153,7 @@ Town building NPCs are static PNGs, not Spine skeletons (see above). Implemented
 - Under `mod/campaign/town/buildings/<building>/`, users add arbitrarily named variant folders — one per variant, e.g. the prototype's `ip_blacksmith/` and `od_blacksmith/`. A folder only qualifies if it contains **both** `<building>.character.png` and `<building>.dd.character.png` (strict pairing; no partial variants).
 - `launch_dd.py` discovers qualifying folders on startup and injects the map plus `town_npc_reroll_mode` from `settings.json` into the hook source. Buildings with no qualifying folders keep the base files (compatibility with older skin compilations).
 - On entering a building (`NoveltyTracker::visitBuilding(BuildingType const&)`, `0xf6e6f0` — fired once when the player clicks a building, with the building name in `args[1]`), one folder is chosen uniformly at random for that building and both base character `ResourceEntry+0x8` `Resource*` entries are swapped to that folder's PNGs (same mechanism as `swapClassTextures`). An 800 ms debounce prevents duplicate rolls for a single click.
-- `settings.json` -> `town_npc_reroll_mode`: `"on_building_enter"` (default, re-roll on building click), `"once_per_visit"` (once per `TownController::s_Instance` at `0x3650128`), or `"every_activation"` (every `TownController::SetInputActive(true)` at `0xd186e0` - fires far too often for normal use).
+- `settings.json` -> `town_npc_reroll_mode`: `"on_building_enter"` (default, re-roll on building click), `"on_person_switch"`, or `"once_per_visit"`: a look is kept until `AreaEnter` runs, which is in a dungeon. Until 2026-12-31 it used `TownController::SetInputActive`, which is inlined on Windows, so it only worked on Linux. `every_activation`, a leftover for testing, was removed: you only see a person after opening their building, so it looked like the default.
 - Verified in the log: blacksmith's regular and `.dd.` character PNGs swap together between `ip_blacksmith` and `od_blacksmith` with `ok: True` and zero hook errors. Visual confirmation in-game pending.
 - Standalone town NPCs (e.g. `campaign/town/provision/`) use the same variant-folder layout and `ResourceEntry+0x8` swap; `launch_dd.py` passes a `paths` map so the hook can resolve their base directories. The provision screen is entered via `TownUI::Panel::ProvisionSelect::OnEnterStart()` (`0x1002980`), **not** `ProvisionsTownControllerState::OnEnter()` (`0xd22330`, which never fires on provision-panel clicks). Verified visually: entering the provision screen swaps both `provision.character.png` and `provision.dd.character.png` between `belfast` and `guild` with `ok: True` and zero hook errors.
 - **Two people in one building (2026-12-31).** The Color of Madness DLC adds the Comet shop to the nomad wagon and the Comet recruits to the stage coach. `TOWN_PEOPLE` in `launch_dd.py` lists their pictures. `TownUI::Assets::Load` (`0xf86b88` and around, Windows `0x140631b37` and around) loads them once per town. `GetNextItemDisplayButtonTexture` and `GetGetCharacterBackgroundTextureOverride` copy the handle on every call, so swapping the `Resource*` works like for the others. The button is shown on the other person's screen, so everyone in a building is picked when it opens. The game never asks for `comet_trinket_supply.dd.character.png`. The user saw both people of the wagon change in the game under Proton.
@@ -192,7 +190,7 @@ Differences every ported hook must handle (use the `T` helpers in `frida/targets
 - **ASLR**: addresses are preferred-base VAs; `T.fn`/`T.g` rebase them onto the mapped image.
 - **ABI**: Frida runs as a Linux process, so `NativeFunction` needs `T.abi` and hooks must read `T.arg(this, args, i)`; plain `args[i]` returns System V registers.
 - **Struct offsets differ**: the resource entry table is at `ResourceManager+0x98` (Linux `+0x68`). Never reuse a Linux offset unverified; `T.off` throws when one is missing.
-- **Inlining**: `TownController::SetInputActive` has no standalone body, so `once_per_visit` and `every_activation` fall back to `on_building_enter`.
+- **Inlining**: `TownController::SetInputActive` has no standalone body. No hook needs it any more.
 
 **Keep the gadget out of `wineserver`.** It forks to daemonise, which kills the gadget's threads; `exit()` then hangs in the gadget's destructor (seen with `eu-stack`) while still holding the prefix lock, so the next launch blocks forever with no window. `launch_dd.py` starts `wineserver` without `LD_PRELOAD` first, and refuses to launch while hung servers from older runs exist.
 
@@ -241,7 +239,7 @@ Differences every ported hook must handle (use the `T` helpers in `frida/targets
 
 **Not our bug:** when a gameplay mod gives a class a riposte without an art file, the riposte does damage but shows no animation unless some `<class>.art.darkest` has a matching `riposte_skill` line. A skin's own art file can supply it, see [Hero art files and ripostes](#hero-art-files-and-ripostes-2026-12-26).
 
-**Open issues:** skeletons and handles replaced by the hooks are never freed; whether closing the launcher always closes the game is untested.
+**Open issues:** skeletons and handles replaced by the hooks are never freed.
 
 ### Monster art files and Linux mod titles (2026-12-26)
 
@@ -264,7 +262,7 @@ Differences every ported hook must handle (use the `T` helpers in `frida/targets
 | Art file: animations only the skin has, defend offset | Simulated with the siren's files; not seen in game |
 | Local mod titles | User confirmed; the game's own reader gave 33 of 33 right titles with the hook, 0 without |
 
-Art files have not been run on Windows/Proton, only simulated against `Darkest.exe`.
+Monster art files have not been confirmed on Windows/Proton, only simulated against `Darkest.exe`. Those of heroes were tested there later, see below.
 
 ## Next steps
 
@@ -381,4 +379,15 @@ Reported by the user: a shambler skin of pictures only, drawn for the game's ske
 - A monster is dressed once, when it appears. An effect whose picture is still loading then keeps the class's look (`waiting` in the log); heroes never needed a second try in the game.
 - A class-wide look is not one of the random skins: once a monster has any skin, only skins are picked.
 
-Simulated with `tests/test_monster_class_files.py`, not tested in the game yet.
+Simulated with `tests/test_monster_class_files.py`. In the game under Proton it ran without errors with the cultists (2026-12-30), but nobody confirmed the looks.
+
+### The launcher and Proton (2026-12-31)
+
+- The gadget listens on a port of this computer, and whoever can talk to it can run code in the game. The launcher makes a new token at each start and writes it to the gadget's config file, which only the player can read. A web page is refused by its origin. The launcher only shows the token to ports of the player's own processes that have the gadget loaded (`gadget_ports`), and waits 5 seconds for an answer: a process that forked can hold a port without answering.
+- The game's version is checked before Proton starts. An unknown one starts without the gadget.
+- The game runs in a session of its own: closing the launcher's window (SIGHUP) leaves it open, Ctrl+C ends it.
+- Two mods can have a skin folder of the same name. The launcher sends the art of both, each with its mod, and `uses` in `class_files.js` picks the one whose files the game takes.
+
+Tested with `tests/test_proton_launch.py` and `tests/test_monster_art.py`.
+
+In the game under Proton (2026-12-31, by its log, looks not confirmed): the launcher started and hooked the game with the new login and port search. All three test crusaders were switched through without errors: A and B got all 14 own skeletons and went back to the base ones, B also its 9 effects, header and camping icons, and C the class's skeleton for its one picture effect. B's riposte got the art of `riposte_skill` `smite`. Two arbalist fights, the nomad wagon's switch button 12 times, the activity log and the stage coach also ran without errors. Not in that log: a normal Smite by B, two mods with the same skin, `once_per_visit`, the stage coach's switch button, closing the window and Ctrl+C.

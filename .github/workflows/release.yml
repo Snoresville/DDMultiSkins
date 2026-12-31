@@ -25,6 +25,9 @@ jobs:
       - run: python -m pip install -r release/requirements.txt
       - if: matrix.name == 'linux'
         run: python tests/run.py
+      - if: matrix.name == 'windows'
+        run: python tests/run.py
+        continue-on-error: true  # the tests were written on Linux; look at the result, but build anyway
       - run: python release/build.py
       - uses: actions/upload-artifact@v7
         with:

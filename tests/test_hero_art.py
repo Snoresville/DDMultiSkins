@@ -79,7 +79,8 @@ with FakeGame() as fake:
     game.set_hero_classes(["knight"])
     game.make_skills([SMITE, HEAL])
     game.make_riposte("knight", RIPOSTE)
-    game.add_files([f for f in disk if "knight_Off" not in f] +
+    game.enable_mods(["mods/Test/"])
+    game.add_files(["mods/Test/" + f for f in disk if "knight_Off" not in f] +
                    [f"fx/{n}/{n}.sprite.skel" for n in ("stress_cloud", "blood_splatter", "old_blood", "riposte_blood")])
     fake.load_hook("hero_inplace_skins.js")
     fake.post_hero_art(skins)

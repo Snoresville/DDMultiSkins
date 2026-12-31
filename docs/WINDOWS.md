@@ -21,7 +21,9 @@ Do them in this order. Step 1 decides whether the rest makes sense.
 
 **First run of `launch_dd.py`**, 2026-12-28, the same PC, with Workshop mods and one local mod: all four hooks loaded, no errors. Eight skins of the vestal and plague doctor got the original skeletons back from mods that replace them (`frida/class_files.js`), in the character panel. The log has no raid and no town building.
 
-**Not known:** fights, effects and town characters on Windows, and what antivirus programs say about a packaged `.exe`.
+**The packaged program**, 2026-12-28, the same PC: a whole quest was played with it.
+
+**Not known:** what was not looked at in that quest, such as the town characters, and what antivirus programs say about the `.exe`.
 
 `docs/HANDOFF.md` lists a DLL proxy and a patched exe as failed. Those failed **under Wine**, and say nothing about Windows.
 
@@ -76,7 +78,7 @@ Write the result down here, with the Windows version and which options were used
 
 ## Step 2: the launcher
 
-`launch_dd.py` now starts the game on Windows the way `windows_test.py` does, with every hook in the profile's `enabled_hooks`. It reads Steam's folder from the registry. Ctrl+C asks the game to close with `taskkill`, without `/F`, because it may be saving. Tested with stand-ins only (`tests/test_windows_launch.py`).
+`launch_dd.py` now starts the game on Windows the way `windows_test.py` does, with every hook in the profile's `enabled_hooks`. It reads Steam's folder from the registry. Ctrl+C asks the game to close with `taskkill`, without `/F`, because it may be saving. Simulated in `tests/test_windows_launch.py`, and used by a friend for a whole quest.
 
 To try in the game: `py launch_dd.py`, load a save, cycle a crusader's skins, fight something, visit the town, then close the game, and once more end it with Ctrl+C. The log is `logs\launcher.log`.
 
@@ -84,7 +86,7 @@ The automated tests need Linux as they are: `tests/common.py` uses `cat` as the 
 
 ## Step 3: the release
 
-- PyInstaller, one file, with `launch_dd.py`, `check_mod.py`, `settings.json` and the hooks in `frida/`. The example mod is a separate, optional download.
+- PyInstaller, one file, with `launch_dd.py`, `check_mod.py` (as `--check`), `settings.json` and the hooks in `frida/`. The example mod is not part of it.
 - `REPO` in `launch_dd.py` is used for hooks (inside the package) and for settings, logs and `tools/` (must stay after closing). A one-file program unpacks into a temporary folder, so these two have to be separated.
 - The Linux program must undo PyInstaller's `LD_LIBRARY_PATH` for the game.
 - A packed program that injects into another one is likely to be reported by antivirus programs. Test it early.
@@ -92,4 +94,4 @@ The automated tests need Linux as they are: `tests/common.py` uses `cat` as the 
 
 ## Working on it
 
-Follow `AGENTS.md`. `CLAUDE.md` is a symlink to it, which Git on Windows usually checks out as a small text file with only the name in it, so Claude Code does not load the instructions by itself there: read `AGENTS.md` first. Do not commit a changed `CLAUDE.md`. The user plays and looks; read the log for the rest. Commit and push when the user asks, on `windows-native`. Say in every result whether it was Windows itself, Proton or Linux.
+Follow `AGENTS.md`. `CLAUDE.md` is a symlink to it, which Git on Windows usually checks out as a small text file with only the name in it, so Claude Code does not load the instructions by itself there: read `AGENTS.md` first. Do not commit a changed `CLAUDE.md`. The user plays and looks; read the log for the rest. Commit and push when the user asks. Say in every result whether it was Windows itself, Proton or Linux.

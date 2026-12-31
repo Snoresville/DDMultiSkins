@@ -2,7 +2,7 @@
 <project>
 	<PreviewIconFile>preview_icon.png</PreviewIconFile>
 	<ItemDescriptionShort/>
-	<ModDataPath>E:/Steam/steamapps/common/DarkestDungeon/mods/ZZPrototype/</ModDataPath>
+	<ModDataPath/>
 	<Title>ZZ Prototype: multi-skin</Title>
 	<Language>english</Language>
 	<UpdateDetails/>
@@ -11,9 +11,5 @@
 	<VersionMajor>0</VersionMajor>
 	<VersionMinor>1</VersionMinor>
 	<TargetBuild>0</TargetBuild>
-	<Tags>
-		<Tags>Adult</Tags>
-		<Tags>NSFW</Tags>
-	</Tags>
-	<ItemDescription>Runtime multi-skin prototype.</ItemDescription>
+	<ItemDescription>Something to test each feature of DDMultiSkins with. All of it was drawn for this.</ItemDescription>
 </project>

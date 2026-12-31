@@ -6,8 +6,7 @@
       "values": {
         "on_building_enter": "Pick a new variant when entering a building or the provision screen, or opening the activity log (default).",
         "on_person_switch": "The same, and in a building with two people (nomad wagon, stage coach) someone you switch away from is picked again for when you come back.",
-        "once_per_visit": "Pick variants once per town visit and keep them for the rest of that visit.",
-        "every_activation": "Re-roll on every town activation (fires very frequently; for testing)."
+        "once_per_visit": "Pick a variant the first time in each building, and keep it until you come back from the next expedition."
       }
     },
     "item_icon_mode": {
@@ -17,7 +16,7 @@
       }
     },
     "game_path": {
-      "description": "Absolute path to the game executable (darkest.bin.x86_64 or Darkest.exe). Leave unset to auto-detect a Steam install; when running from the source, put it in settings.local.json (git-ignored). Windows/Proton (Darkest.exe) loads mod/ content plus the hooks enabled for it in frida/targets.json."
+      "description": "Full path of the game's program (Darkest.exe or darkest.bin.x86_64). Only needed when the game is not found by itself."
     }
   }
 }

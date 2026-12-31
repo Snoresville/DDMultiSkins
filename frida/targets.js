@@ -53,7 +53,25 @@ const T = (function () {
     if (target !== "windows") args[i] = value;
     else inv.context[WIN_REGS[i]] = value;
   }
-  return { target, base, va, fn, g, off, abi, arg, setArg, profile };
+  // A ResourceEntryHandle as text, and the entry it stands for: null when it was rebuilt since.
+  function hexBytes(p, n) {
+    try {
+      return Array.from(new Uint8Array(p.readByteArray(n)), (b) => ("0" + b.toString(16)).slice(-2)).join("");
+    } catch (e) { return null; }
+  }
+  function resourceEntry(handleHex) {
+    if (!handleHex || handleHex.length < 16) return null;
+    const idx = parseInt(handleHex.substring(6, 8) + handleHex.substring(4, 6) +
+                         handleHex.substring(2, 4) + handleHex.substring(0, 2), 16) | 0;
+    const gen = parseInt(handleHex.substring(14, 16) + handleHex.substring(12, 14) +
+                         handleHex.substring(10, 12) + handleHex.substring(8, 10), 16) | 0;
+    const entries = g("ResourceManager").readPointer().add(T.off("ResourceManager.entries")).readPointer();
+    if (entries.isNull() || idx < 0) return null;
+    const entry = entries.add(idx * 0x120);
+    if (entry.add(0x114).readS32() !== gen) return null;
+    return entry;
+  }
+  return { target, base, va, fn, g, off, abi, arg, setArg, hexBytes, resourceEntry, profile };
 })();
 
 // A C string, or null when there is none. Never reads past its end: a short one can sit

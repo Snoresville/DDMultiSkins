@@ -1,0 +1,5 @@
+// Smite uses an animation and an effect that no other crusader has. The other skills stay as they are.
+combat_skill: .id "smite" .anim "attack_jump" .fx "confetti" .targchestfx "blood_splatter"
+// How a riposte looks, for mods that give the crusader one. They do not agree on its id.
+riposte_skill: .id "smite" .anim "attack_charge" .fx "holy_lance" .targchestfx "blood_splatter"
+riposte_skill: .id "riposte1" .anim "attack_charge" .fx "holy_lance" .targchestfx "blood_splatter"

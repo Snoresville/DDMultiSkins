@@ -91,7 +91,7 @@ function checkFiles() {
   const exists = (p) => FileExists(sm, mount, Memory.allocUtf8String(p)) !== 0;
   for (const [p, want] of [
     ["heroes/crusader/anim/crusader.sprite.idle.skel", true],
-    ["heroes/crusader/xelsword_crusader_H/anim/crusader.sprite.idle.skel", true], // mod-only file
+    ["heroes/crusader/zz_paper_crusader_B/anim/crusader.sprite.idle.skel", true], // mod-only file
     ["heroes/crusader/anim/ddmultiskins_no_such_file.skel", false],
   ]) check("fileExists", exists(p) === want, { p, want });
 }

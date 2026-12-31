@@ -1,0 +1,2 @@
+// This attack uses an animation that only this skin has, and stands a bit further forward.
+skill: .id "cudgel" .anim "attack_jump" .fx "cudgel" .targchestfx "blood_splatter" .area_pos_offset 40 0

@@ -10,7 +10,7 @@ const GetRes = native("GetRes", "pointer", ["pointer", "pointer"]);
 const TexLoad = native("TexLoad", "pointer", ["pointer", "pointer", "int"]);
 const spine = makeSpine();
 const fnBuf = Memory.alloc(64); fnBuf.writeByteArray(new Uint8Array(64)); // empty std::function
-// Skin folders found on disk by the launcher: class -> [[root, sample file, art], ...].
+// Skin folders found on disk by the launcher: class -> [[root, sample file, art, mod], ...].
 let discovered = {};
 recv("skins", function (m) {
   discovered = m.payload || {};
@@ -18,11 +18,10 @@ recv("skins", function (m) {
   for (const k in discovered) counts[k] = discovered[k].length;
   dbg({ m: "monsterSkins", counts });
 });
-// Only skins whose mod is enabled in this save: the sample file must resolve.
+// Only skins whose mod is enabled in this save.
 function skinPaths(name) {
-  return (discovered[name] || []).filter((s) => fileExists(s[1])).map((s) => s[0]);
+  return [...new Set((discovered[name] || []).filter((s) => classFiles.uses(s[3], s[1])).map((s) => s[0]))];
 }
-const appended = {};
 const clsByClass = {};    // class name -> ActorClass* (for fx swaps)
 const fxSkelHandles = {}; // class-root fx .skel path -> current 16-byte handle hex
 const fxOrigRes = {};     // class-root fx .skel path -> original Resource* pointer
@@ -36,32 +35,13 @@ const classFiles = makeClassFiles("monsters", fileExists, (path) => {
   return { handle, res: res.isNull() ? null : res };
 }, dbg);
 const skinArt = makeSkinArt("monsters", spine, () => discovered, dbg,
-  (name, root, cls) => classFiles.art(name, normRoot(root), text(cls.add(T.off("ActorClass.variant")), 64)));
+  (name, root, cls) => classFiles.art(name, normRoot(root), text(cls.add(T.off("ActorClass.variant")), 64)),
+  (s) => classFiles.uses(s[3], s[1]));
 function rm() { return T.g("ResourceManager").readPointer(); }
-function hexBytes(p, n) {
-  try {
-    const a = new Uint8Array(p.readByteArray(n));
-    let s = "";
-    for (let i = 0; i < a.length; i++) s += ("0" + a[i].toString(16)).slice(-2);
-    return s;
-  } catch (e) { return null; }
-}
 function normRoot(path) { return path.replace(/\/+$/, ""); }
 function fileExists(path) {
   try { return spine.fileExists(path); }
   catch (e) { return false; }
-}
-function resourceEntry(handleHex) {
-  if (!handleHex || handleHex.length < 16) return null;
-  const idx = parseInt(handleHex.substring(6, 8) + handleHex.substring(4, 6) +
-                       handleHex.substring(2, 4) + handleHex.substring(0, 2), 16) | 0;
-  const gen = parseInt(handleHex.substring(14, 16) + handleHex.substring(12, 14) +
-                       handleHex.substring(10, 12) + handleHex.substring(8, 10), 16) | 0;
-  const entries = rm().add(T.off("ResourceManager.entries")).readPointer();
-  if (entries.isNull() || idx < 0) return null;
-  const entry = entries.add(idx * 0x120);
-  if (entry.add(0x114).readS32() !== gen) return null;
-  return entry;
 }
 // withTextures: 0 for actor skeletons, which are drawn with the skin's override
 // textures; 1 for fx, which have none and crash the game when drawn without.
@@ -74,7 +54,6 @@ function currentSkelHandle(path, withTextures) {
 }
 
 function ensureSkins(cls, paths) {
-  const key = cls.toString();
   const skins = cls.add(T.off("ActorClass.skins"));
   const begin = skins.readPointer();
   const end = skins.add(8).readPointer();
@@ -82,7 +61,7 @@ function ensureSkins(cls, paths) {
   const existing = [];
   for (let i = 0; i < n; i++) existing.push(normRoot(text(begin.add(i * 512), 512) || ""));
   const missing = paths.filter((p) => existing.indexOf(normRoot(p)) < 0);
-  if (missing.length === 0) { appended[key] = true; return; }
+  if (missing.length === 0) return;
   const total = n + missing.length;
   const buf = skinArt.allocate(total * 512);
   if (n > 0) buf.writeByteArray(new Uint8Array(begin.readByteArray(n * 512)));
@@ -94,7 +73,6 @@ function ensureSkins(cls, paths) {
   skins.writePointer(buf);
   skins.add(8).writePointer(buf.add(total * 512));
   skins.add(16).writePointer(buf.add(total * 512));
-  appended[key] = true;
   dbg({ step: "skins-appended", class: text(cls.add(0x48), 64), oldCount: n, newCount: total });
 }
 
@@ -159,8 +137,9 @@ Interceptor.attach(T.fn("MonsterSetMonsterClass"), { // Monster::SetMonsterClass
 // Monster skins can ship their own fx/ folder with .skel/.atlas/.png files, just
 // like hero skins. The class keeps its own fx paths; the ResourceEntry+0x8
 // Resource* behind them is lent to the selected skin, and handed back when a skin
-// has no such file and needs none of another mod's or the game's (class_files.js). The new monster's fx sprite already exists by then and holds
-// the previous data, so it is updated as well.
+// has no such file and needs none of another mod's or the game's (class_files.js). The
+// new monster's fx sprite already exists by then and holds the previous data, so it is
+// updated as well.
 function classFx(path) {
   const handle = currentSkelHandle(path, 1);
   return { handle, res: GetRes(rm(), handle) }; // already swapped for this skin
@@ -172,7 +151,7 @@ function swapMonsterFxResources(name, root) {
       if (splitClassPath("monsters", path).cls !== name) continue;
       const hClass = currentSkelHandle(path, 1);
       if (!hClass) continue;
-      const cur = hexBytes(hClass, 16);
+      const cur = T.hexBytes(hClass, 16);
       if (!cur) continue;
       if (fxSkelHandles[path] !== cur) {
         fxSkelHandles[path] = cur;
@@ -180,7 +159,7 @@ function swapMonsterFxResources(name, root) {
       }
       // Wait for the load: a pending one would overwrite the swap when it lands.
       if (GetRes(mgr, hClass).isNull()) continue;
-      const entry = resourceEntry(cur);
+      const entry = T.resourceEntry(cur);
       if (!entry) continue;
       const resPtr = entry.add(0x8);
       if (!(path in fxOrigRes)) fxOrigRes[path] = resPtr.readPointer().toString();
@@ -218,7 +197,7 @@ Interceptor.attach(T.fn("SpineDataCreate"), { // SpineDataFactory::CreateSpineDa
       // Class-wide fx only: a skin's own fx/ folder must never be swapped.
       const m = splitClassPath("monsters", this.path);
       if (!m || !/^fx\/[^\/]+$/.test(m.rel)) return;
-      if (!(this.path in fxSkelHandles)) fxSkelHandles[this.path] = hexBytes(this.out, 16);
+      if (!(this.path in fxSkelHandles)) fxSkelHandles[this.path] = T.hexBytes(this.out, 16);
     } catch (e) {}
   }
 });

@@ -7,6 +7,8 @@
 
 GitHub runs this for both systems, see .github/workflows/release.yml.
 """
+import ast
+import glob
 import importlib.metadata
 import os
 import shutil
@@ -43,6 +45,40 @@ def archive(name, files):
     print(f"{path}: {os.path.getsize(path) / 1e6:.0f} MB, {len(files)} files")
 
 
+def system_licences(libraries):
+    """{name in the archive: licence text} of the Linux packages these libraries come from."""
+    def ask(*command):
+        result = subprocess.run(command, capture_output=True, text=True)
+        return result.stdout.split("\n")[:-1] if result.returncode == 0 else []
+
+    found = {}
+    for path in sorted(map(os.path.realpath, libraries)):
+        if shutil.which("dpkg"):  # it may know a file in /usr/lib as /lib
+            owner = next((o for p in (path, path.removeprefix("/usr")) for o in ask("dpkg", "-S", p)), "").split(":")[0]
+            texts = glob.glob(f"/usr/share/doc/{owner}/copyright") if owner else []
+        else:
+            owner = (ask("rpm", "-qf", "--qf", "%{NAME}\n", path) or [""])[0]
+            texts = [t for t in ask("rpm", "-q", "--licensefiles", owner) if os.path.isfile(t)] if owner else []
+        if not texts:
+            problem = f"no licence text for {path} (package: {owner or 'unknown'})"
+            assert not shutil.which("dpkg"), problem  # GitHub's builds are the ones people get
+            print(f"WARNING: {problem}: do not give this build to others")
+        found.update({f"licences/{owner}/{os.path.basename(t)}": t for t in texts})
+    return found
+
+
+def bundled_libraries():
+    """Libraries of the system that PyInstaller put into the program. Python's own come with its licence."""
+    with open(os.path.join(WORK, "work", "DDMultiSkins", "Analysis-00.toc"), encoding="utf-8") as f:
+        entries = [e for part in ast.literal_eval(f.read()) if isinstance(part, list) for e in part if isinstance(e, tuple) and len(e) == 3]
+    packages = os.path.dirname(str(importlib.metadata.distribution("frida").locate_file("frida")))
+    own = [os.path.dirname(os.__file__) + os.sep, packages + os.sep, REPO + os.sep]
+    if sys.base_prefix != "/usr":  # a Python of its own, with everything in one folder
+        own.append(sys.base_prefix + os.sep)
+    return {path for _, path, kind in entries if kind == "BINARY" and not path.startswith(tuple(own))
+            and "/libpython" not in path}
+
+
 def program():
     data = [f for f in tracked("frida", "settings.json", "VERSION", "LICENSE") if not f.startswith("frida/research/")]
     if not WINDOWS:
@@ -63,7 +99,10 @@ def program():
     python = next(p for p in (os.path.join(sys.base_prefix, "LICENSE.txt"), os.path.join(os.path.dirname(os.__file__), "LICENSE.txt"))
                   if os.path.isfile(p))
     files = {os.path.basename(exe): exe, "README.txt": os.path.join(REPO, "release", "README.txt"),
-             "LICENSE.txt": os.path.join(REPO, "LICENSE"), "licences/Frida.txt": frida, "licences/Python.txt": python}
+             "LICENSE.txt": os.path.join(REPO, "LICENSE"), "licences/Frida.txt": frida,
+             "licences/Frida-components.txt": os.path.join(REPO, "release", "frida-components.txt"), "licences/Python.txt": python}
+    if not WINDOWS:  # there Python's own text covers the libraries it comes with
+        files.update(system_licences(bundled_libraries()))
     archive("DDMultiSkins-windows.zip" if WINDOWS else "DDMultiSkins-linux.tar.gz",
             files if WINDOWS else {"DDMultiSkins/" + k: v for k, v in files.items()})
 

@@ -104,7 +104,8 @@ with FakeGame() as fake:
     game.make_class("harpy", base_paths("anim"), base_paths("fx"), [])
     game.set_defend_offset("harpy", 0, -40)
     game.make_skills(ORIGINAL)
-    game.add_files(disk + [f"fx/{n}/{n}.sprite.skel" for n in ("stress_cloud", "blood_splatter")])
+    game.enable_mods(["mods/Test/"])
+    game.add_files(["mods/Test/" + f for f in disk] + [f"fx/{n}/{n}.sprite.skel" for n in ("stress_cloud", "blood_splatter")])
     fake.load_hook("monster_multiskin.js")
     fake.post_monster_skins({"harpy": skins})
     game.load_raid("harpy")
@@ -160,4 +161,29 @@ with FakeGame() as fake:
     check("the next raid adds the same files, no duplicates",
           [game.paths("harpy", "ActorClass.skeletons"), game.paths("harpy", "ActorClass.fx")], [lists["anim"], lists["fx"]])
     fake.check_texture_loading()
+
+# ---- two mods have a skin folder of the same name: the art of the one the game takes counts
+with tempfile.TemporaryDirectory() as steam:
+    game_dir = steam + "/steamapps/common/DarkestDungeon"
+    for name, text in (("First", SKIN_A_ART), ("Second", SKIN_B_ART)):
+        sprite_files(f"{game_dir}/mods/{name}/{ROOT}same", {"anim": ["combat"]})
+        write(f"{game_dir}/mods/{name}/{ROOT}same/harpy.art.darkest", text)
+    same = launcher.discover_monster_skins(game_dir)["harpy"]
+check("both mods' art is known", [s[3] for s in same], ["First", "Second"])
+for order in (["First", "Second"], ["Second", "First"], ["Second"]):
+    with FakeGame() as fake:
+        game = fake.game
+        game.make_class("harpy", base_paths("anim"), base_paths("fx"), [])
+        game.make_skills(ORIGINAL)
+        game.enable_mods([f"mods/{m}/" for m in order])
+        game.add_files([f"mods/{m}/{s[1]}" for m in order for s in same[:1]])
+        fake.load_hook("monster_multiskin.js")
+        fake.post_monster_skins({"harpy": same})
+        game.load_raid("harpy")
+        game.spawn_monster("mob", "harpy")
+        want = dict(zip(("First", "Second"), same))[order[0]][2]["skills"]
+        used = [game.use_skill("mob", i, []) for i in range(len(ORIGINAL))]
+        check(f"enabled {order}: the art of {order[0]}, and one skin",
+              [[u["names"] for u in used if u["id"] in want], len(game.paths("harpy", "ActorClass.skins"))],
+              [[want[u["id"]]["names"] for u in used if u["id"] in want], 1])
 finish()

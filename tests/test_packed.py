@@ -72,6 +72,16 @@ with tempfile.TemporaryDirectory() as disk:
     code, text = start(find=broken)
     check("an unexpected error is shown, logged and waits",
           [code, "something new" in text, "something new" in open(packed.LOG_PATH).read(), len(asked)], [1, True, True, 1])
+    sys.modules["launch_dd"] = sys.modules["packed_launcher"] = packed
+    zipped = os.path.join(home, "skins.zip")
+    open(zipped, "w").close()
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        code = start(True, zipped)[0]
+    check("a zip dropped on it is explained, and waits", [code, "Unpack it first" in err.getvalue(), len(asked)], [2, True, 1])
+    with contextlib.redirect_stderr(err):
+        check("a wrong option waits too", [start(True, "--nope")[0], len(asked)], [2, 1])
+        check("... --version does not", [start(True, "--version")[0], len(asked)], [0, 0])
     if sys.platform != "win32":
         check("a double click on Linux opens a terminal", [start(False)[0], asked], [0, ["terminal"]])
         start(False, "--leave-game")

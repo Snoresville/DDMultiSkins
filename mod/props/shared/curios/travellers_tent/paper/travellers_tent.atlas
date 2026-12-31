@@ -1,0 +1,27 @@
+
+travellers_tent.png
+size: 512,698
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+closed
+  rotate: false
+  xy: 2, 2
+  size: 380, 230
+  orig: 380, 230
+  offset: 0, 0
+  index: -1
+open
+  rotate: false
+  xy: 2, 234
+  size: 380, 230
+  orig: 380, 230
+  offset: 0, 0
+  index: -1
+active
+  rotate: false
+  xy: 2, 466
+  size: 380, 230
+  orig: 380, 230
+  offset: 0, 0
+  index: -1
