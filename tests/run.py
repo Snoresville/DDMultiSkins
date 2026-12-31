@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run every test, at the same time. Takes a few seconds; the game does not have to be closed.
+"""Run every test, at the same time. Takes about 20 seconds; the game does not have to be closed.
 
     python3 tests/run.py            # all of them
     python3 tests/run.py monster    # only files with "monster" in their name

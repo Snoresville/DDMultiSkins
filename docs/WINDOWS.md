@@ -1,6 +1,6 @@
 # Handoff: running on Windows itself
 
-Written on Linux on 2026-12-27. **Step 1 passed on Windows, step 2 works in the character panel, fights are not tested yet.** `docs/HANDOFF.md` has the engine facts and applies to Windows too; this file only covers what is different.
+Written on Linux on 2026-12-27. **All three steps are done: a friend played a whole quest on Windows.** `docs/HANDOFF.md` has the engine facts and applies to Windows too; this file only covers what is different.
 
 ## Goal
 
@@ -32,7 +32,7 @@ Do them in this order. Step 1 decides whether the rest makes sense.
 3. In PowerShell (`windows_test.py` downloads Frida by itself on the first start):
 
    ```powershell
-   git clone -b windows-native https://github.com/Snoresville/DDMultiSkins.git
+   git clone https://github.com/Snoresville/DDMultiSkins.git
    cd DDMultiSkins
    ```
 4. Optional, to see random looks: link the example mod into the game and enable it in the save. A junction needs no administrator rights:
