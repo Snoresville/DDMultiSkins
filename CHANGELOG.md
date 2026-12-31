@@ -11,4 +11,8 @@ First release as a program: nothing to install.
 - When a mod replaces a hero's or monster's skeletons, effects or icons, other mods' skins keep the ones they were made for. The same goes for the animations of their skills.
 - Warnings about skins whose pictures do not fit.
 
-The program was tested with the Windows version of the game under Proton. On Windows itself only the town was tested so far, and on Linux not all of it.
+Good to know:
+
+- It fits one version of the game: the current one on Steam when this was released. After a game update it needs a new version too.
+- Most of it was tested in the game under Proton, and a whole quest was played on Windows itself. The Linux version of the game had the least testing.
+- New and hardly tested in the game: monsters keeping their own files when another mod replaces them, and merging half stacks of items that have several icons.

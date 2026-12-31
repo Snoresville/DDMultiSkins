@@ -32,4 +32,5 @@
 - [x] Confirm monster skins in combat on Windows/Proton.
 - [x] Run the shared hooks on the Linux build again.
 - [x] Give local mods their titles back on the Linux build.
+- [ ] Survive game updates: find the functions by pattern instead of the fixed addresses in `frida/targets.json`, which fit one game version.
 - [ ] Test a Workshop skin that ships its own skeleton, and a mod with a `modfiles.txt`.

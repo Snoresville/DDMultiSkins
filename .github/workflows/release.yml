@@ -3,7 +3,7 @@
 name: release
 on:
   push:
-    branches: [packaging]
+    branches: [master]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
