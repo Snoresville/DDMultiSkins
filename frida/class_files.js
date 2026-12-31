@@ -17,12 +17,12 @@
 function makeClassFiles(kind, fileExists, loadPicture, dbg) {
   let sources = {}; // class -> { "<mod>/<skin>": "" for the game, a mod folder, or null when nothing fits }
   let owners = {};  // class -> mod folders with skins or skeletons for it
-  let arts = {};    // class -> { "" for the game, or a mod folder: { skills, ripostes } of its art file }
+  let arts = {};    // class, or variant of a monster -> { "" for the game, or a mod folder: its art file }
   let lone = {};    // class -> { "<mod>/<skin>": { effect: whose skeleton its picture fits, as in sources } }
   let known = {}, signature = null;
   const copies = {}; // folder of a skin's effect pictures -> its number
   const paintings = {}, keep = {}; // path of an effect's copy -> folder of its picture
-  recv("class_files", (m) => { sources = m.payload.sources; owners = m.payload.owners; arts = m.payload.arts; lone = m.payload.lone || {}; known = {}; });
+  recv(kind === "heroes" ? "class_files" : "monster_class_files", (m) => { sources = m.payload.sources; owners = m.payload.owners; arts = m.payload.arts; lone = m.payload.lone || {}; known = {}; });
 
   function roots() {
     const device = T.g("StorageManager").readPointer().add(T.off("StorageManager.dataDevice")).readPointer();
@@ -134,9 +134,9 @@ function makeClassFiles(kind, fileExists, loadPicture, dbg) {
       }
       const key = file.cls + "|" + file.rel + "|" + skin.rel;
       if (!(key in known)) {
-        const found = find(all, file.cls, file.rel, skin.rel);
-        known[key] = !found ? null : find === findArt ? (arts[file.cls] || {})[found.from.game ? "" : found.from.name] || null : found.path;
-        const what = /^anim\//.test(file.rel) ? "anim" : /^fx\//.test(file.rel) ? "fx" : /\.darkest$/.test(file.rel) ? "art" : "icons", told = skin.rel + "|" + what;
+        const found = find(all, file.cls, file.rel, skin.rel), art = file.rel.replace(/^.*\/|\.art\.darkest$/g, "");
+        known[key] = !found ? null : find === findArt ? (arts[art] || {})[found.from.game ? "" : found.from.name] || null : found.path;
+        const what = /^anim\//.test(file.rel) ? "anim" : /^fx\//.test(file.rel) ? "fx" : /\.darkest$/.test(file.rel) ? "art" : "icons", told = file.cls + "/" + skin.rel + "|" + what;
         if (found && !known[told]) { // once per skin and kind of file
           known[told] = true;
           dbg({ m: "classFile", skin: file.cls + "/" + skin.rel, what, from: found.from.path || "(game)", use: found.path });
@@ -151,8 +151,8 @@ function makeClassFiles(kind, fileExists, loadPicture, dbg) {
     skeleton: (base, skinRoot) => ask(findSkeleton, base, skinRoot),
     // The same for an effect, icon or other picture of the class.
     shared: (base, skinRoot) => ask(findShared, base, skinRoot),
-    // The skills and ripostes of the art file to use instead of the class's, or null.
-    art: (cls, skinRoot) => ask(findArt, kind + "/" + cls + "/" + cls + ".art.darkest", skinRoot),
+    // The art file to use instead of the class's, or null. Monsters have one per variant (siren_A).
+    art: (cls, skinRoot, variant) => ask(findArt, kind + "/" + cls + "/" + (variant ? variant + "/" + variant : cls) + ".art.darkest", skinRoot),
     // Give a copy of an effect the picture it needs. False while that is still loading.
     paint(path, res) {
       const folder = paintings[path];

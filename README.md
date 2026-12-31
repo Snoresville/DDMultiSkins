@@ -35,9 +35,9 @@ In shipped DD1:
 
 ### Legacy Skin Support
 Certain files in said features are able to fall back to the original path as needed, such as using the base game's animations or guild headers.
-A mod can replace the skeletons, effects, icons or guild header of a whole hero class. Its files then go to its own skins, and skins of other mods keep the ones they were made for: those of their own mod, else the game's. The same goes for its art file, which can send a skill to an animation that only its own skins have. The launcher compares picture sizes to tell which skeletons a skin was drawn for. A mod that has no skins or skeletons for the class, such as an icon pack, still changes them for everyone. Monsters are not covered yet.
+A mod can replace the skeletons, effects, icons or guild header of a whole hero class, or the look of a monster. Its files then go to its own skins, and skins of other mods keep the ones they were made for: those of their own mod, else the game's. The same goes for its art file, which can send a skill to an animation that only its own skins have. The launcher compares picture sizes to tell which skeletons a skin was drawn for. A mod that has no skins or skeletons for the class, such as an icon pack, still changes them for everyone.
 A picture without its own `.skel` and `.atlas` is drawn with the class's, so it must keep the original layout. If it was drawn for another layout, it looks squashed or sideways: ship the matching `.skel` and `.atlas` next to it. The launcher warns about these (see [Skin warnings](#skin-warnings)).
-An effect in a skin's `fx/` can be only a picture too. It is drawn with the class's skeleton that has the same picture size: that of the skin's own mod, the game or another installed mod. If none has, the class's normal effect is shown, and `check_mod.py` warns about it. For monsters, an effect always needs its own `.skel` and `.atlas`.
+An effect in a skin's `fx/` can be only a picture too. It is drawn with the class's skeleton that has the same picture size: that of the skin's own mod, the game or another installed mod. If none has, the class's normal effect is shown, and `check_mod.py` warns about it.
 Older skin packs are still supported, but do not try to mix them with packs that rely on this launcher.
 
 ### Monster art files
@@ -219,6 +219,7 @@ python3 tests/run.py monster   # only the files with "monster" in their name
 | `test_launcher.py` | Mistakes in the settings files, finding Proton, no hooks for an unknown build |
 | `test_hero_art.py` | Hero art files: skills, ripostes, new animations and effects, two heroes taking turns |
 | `test_monster_skins.py` | Random skins, their skeletons and effects; disabled mods are skipped |
+| `test_monster_class_files.py` | A mod replaces a monster's look: other mods' skins keep their skeletons, effects and skill animations |
 | `test_monster_art.py` | Reading art files; each skin's own animations, effects and offsets per skill, and ripostes |
 | `test_random_variants.py` | Random looks: every variant is used, props keep theirs when the party comes back, disabled mods are skipped |
 | `test_check_mod.py` | `check_mod.py`: one mistake of each kind is reported, a good mod is not |

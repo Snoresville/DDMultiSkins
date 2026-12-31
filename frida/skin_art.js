@@ -6,7 +6,7 @@
 //
 // kind:  "heroes" or "monsters"
 // skins: class name -> [[root, sample file, art or null], ...], as sent by the launcher
-// classArt(name, root): skills and ripostes of the art file this skin was made for, or null when
+// classArt(name, root, cls): the class's art file this skin was made for, or null when
 // that is the one the game uses (class_files.js)
 function makeSkinArt(kind, spine, skins, dbg, classArt = () => null) {
   const CLASS = kind === "heroes" ? "Actor.class" : "Monster.class";
@@ -207,7 +207,7 @@ function makeSkinArt(kind, spine, skins, dbg, classArt = () => null) {
     // An actor put on a skin. loaded: the class's raid assets are in memory.
     wear(actor, cls, name, root, loaded) {
       const s = root && (skins()[name] || []).find((s) => trim(s[0]) === trim(root));
-      const own = (s && s[2]) || null, lent = root && classArt(name, root);
+      const own = (s && s[2]) || null, lent = root && classArt(name, root, cls);
       // What the skin's own file does not list comes from the file it was made for.
       const art = !lent ? own : !own ? lent : Object.assign({}, own, {
         skills: Object.assign({}, lent.skills, own.skills), ripostes: Object.assign({}, lent.ripostes, own.ripostes) });

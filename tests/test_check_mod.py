@@ -111,8 +111,8 @@ with tempfile.TemporaryDirectory() as steam:
             with_skin(B, "knight", lambda s: sprite(s + "/fx", "knight", "smite", ("skel", "atlas"))))
     mistake("WARNING", B + "/fx", "not used, does not fit the class's effect: add its .skel and .atlas: smite",
             with_skin(B, "knight", lambda s: png(s + "/fx/knight.sprite.smite.png", (100, 200))))
-    mistake("WARNING", G + "pale/fx", "not used, an effect needs its .skel and .atlas as well: smite",
-            with_skin(G + "pale", "ghoul", lambda s: sprite(s + "/fx", "ghoul", "smite", ("png",))))
+    mistake("WARNING", G + "pale/fx", "not used, does not fit the class's effect: add its .skel and .atlas: smite",
+            with_skin(G + "pale", "ghoul", lambda s: png(s + "/fx/ghoul.sprite.smite.png", (100, 200))))
     mistake("WARNING", B + "/anim", "will look stretched, needs its own .atlas and .skel: idle",
             with_skin(B, "knight", lambda s: png(s + "/anim/knight.sprite.idle.png", (100, 200))))
 

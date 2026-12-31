@@ -350,7 +350,7 @@ A mod that ships `heroes/<class>/anim/*.skel` changes them for every skin, so sk
 - Log messages are limited per kind (`dbg` in `hero_inplace_skins.js`). With one limit for all, browsing skins in town left nothing for the raid.
 - Effect pictures are loaded as dependencies of the skeleton, not through `CreateTexture`, so hooking that does not see them.
 - **Mods that clash in name follow the load order** (the user's decision): when two mods have the same skin folder or the same monster, the one higher in the mod list wins. So a personal pack can be laid over another mod that updates by itself. Do not offer the covered version as a random skin.
-- Not covered: monsters, and art files or skills of the replacing mod that name animations the original skeletons do not have.
+- Art files and monsters came later, see below.
 
 ### A mod's art file for the whole class (2026-12-29)
 
@@ -364,8 +364,18 @@ Tested in the game under Proton (2026-12-29): with mod 3301414652 above, a skin 
 Loading another save frees all `ActorClass` objects and makes new ones. The hero hook used to remember them (`clsByClass`, `heroClasses`), so the character panel could read and write freed memory, and a new class at an address seen before could be taken for the wrong kind. `findHeroClass` now looks in the game's own list (`HeroClasses`) every time. Do not keep an `ActorClass*` between calls without checking it there. Covered by `test_hero_skins.py`; seen once in a log (`swapErr` with `'cls': None`), the fix itself is not tested in the game yet.
 
 ### Hero effects that are only a picture (2026-12-30)
-The game draws an effect with the picture next to its `.atlas`, never one from the skin's folder, so a skin used to need copies of the class's `.skel` and `.atlas`. Now `discover_class_files` lists such pictures (`lone`) with whose skeleton they fit, by size within 1%, and `findLone` in `class_files.js` loads that skeleton once more under a path of its own and `paint`s it with the skin's picture. The path differs only in its number of `./`: before `heroes/` and after it (at least one there, which keeps it apart from the copies `findShared` makes). Pictures that fit nothing are left out, and the class's effect is shown. Monsters do not have this.
+The game draws an effect with the picture next to its `.atlas`, never one from the skin's folder, so a skin used to need copies of the class's `.skel` and `.atlas`. Now `discover_class_files` lists such pictures (`lone`) with whose skeleton they fit, by size within 1%, and `findLone` in `class_files.js` loads that skeleton once more under a path of its own and `paint`s it with the skin's picture. The path differs only in its number of `./`: before `heroes/` and after it (at least one there, which keeps it apart from the copies `findShared` makes). Pictures that fit nothing are left out, and the class's effect is shown.
 
 Two layouts with the same picture size cannot be told apart.
 
 Tested in the game under Proton (2026-12-30): `hazu_crusader_D`, which has five pictures and no skeletons, got all five effects by the log, and the user cast Battle Heal with it and with `xelsword_crusader_A`, which has its own skeletons. No hook errors.
+
+### Monsters next to a mod that replaces their look (2026-12-30)
+Reported by the user: a shambler skin of pictures only, drawn for the game's skeletons, was scrambled because another mod held `monsters/shambler/anim/` for the whole class. `monster_multiskin.js` now asks `class_files.js` like the hero hook does, for skeletons, effects (also those that are only a picture) and art files. The launcher sends it `discover_class_files(game_dir, "monsters")`.
+
+- Monsters have one art file per variant, `monsters/siren/siren_A/siren_A.art.darkest`. The variant's name is at `ActorClass+0x8` (`ActorClass.variant`), read from `MonsterClass::CreateVariant` on both builds (`0xdb4b60`, Windows at `0x1404d88a2`). The class name at `+0x48` is that name without its last two characters.
+- An art file that is used instead of the class's also brings its `defending_area_pos_offset`, for heroes too.
+- A monster is dressed once, when it appears. An effect whose picture is still loading then keeps the class's look (`waiting` in the log); heroes never needed a second try in the game.
+- A class-wide look is not one of the random skins: once a monster has any skin, only skins are picked.
+
+Simulated with `tests/test_monster_class_files.py`, not tested in the game yet.

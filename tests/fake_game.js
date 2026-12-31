@@ -377,6 +377,7 @@ rpc.exports = {
     setPaths(name, "ActorClass.fx", fx);
     if (skins.length) setPaths(name, "ActorClass.skins", skins);
   },
+  setVariant(name, variant) { classes[name].add(field("ActorClass.variant")).writeUtf8String(variant); },
   // What is left of a class once the game has freed it: something else's data.
   freeClass(name) { classes[name].writeByteArray(new Array(0x1800).fill(0xdd)); },
   setHeroClasses(names) {

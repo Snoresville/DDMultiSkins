@@ -26,6 +26,8 @@
 - [x] The same for effects, icons and the guild header.
 - [x] Test that in the game on Windows/Proton.
 - [ ] Test both on Linux.
+- [x] The same for monsters.
+- [ ] Test that in the game on Windows/Proton.
 - [x] Warn about skin pictures that do not fit the atlas they are drawn with.
 - [x] Confirm monster skins in combat on Windows/Proton.
 - [x] Run the shared hooks on the Linux build again.

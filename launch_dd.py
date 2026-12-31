@@ -437,10 +437,10 @@ def discover_hero_art(game_dir):
 
 def _class_art(cls_dir, name):
     art = read_skin_art(cls_dir, name)
-    return {"skills": art["skills"], "ripostes": art["ripostes"]}
+    return {"skills": art["skills"], "ripostes": art["ripostes"], "defend": art["defend"]}
 
 
-def discover_class_files(game_dir):
+def discover_class_files(game_dir, kind="heroes"):
     """What class_files.js needs to find the files of a class that belong to a skin:
 
     owners: {class: [mod, ...]}, the mods with skins or skeletons for it.
@@ -450,13 +450,14 @@ def discover_class_files(game_dir):
     drawn for, so it is the one that fits most of the skin's pictures, or None when no one
     fits at least half of them.
     arts: {class: {source: art}}, the class's own art files where some mod replaces it.
+    Monsters have one per variant: {"siren_A": {source: art}}.
     lone: {class: {"<mod>/<skin>": {effect: source}}}, effects of which a skin has only the
     picture, and whose skeleton that fits. Those that fit none are left out.
     """
     def maps(roots, cls):
         found = {}
         for root in roots:
-            for atlas in glob.glob(os.path.join(glob.escape(root), "heroes", cls, "anim", "*.atlas")):
+            for atlas in glob.glob(os.path.join(glob.escape(root), kind, cls, "anim", "*.atlas")):
                 if os.path.isfile(atlas[:-6] + ".skel"):
                     found.setdefault(os.path.basename(atlas)[:-6], _atlas_size(atlas))
         return found
@@ -464,29 +465,30 @@ def discover_class_files(game_dir):
     mods, game = {os.path.basename(root): root for root in reversed(mod_roots(game_dir))}, data_roots(game_dir)
     replaced, owners = {}, {}
     for name, root in mods.items():
-        skins = glob.glob(os.path.join(glob.escape(root), "heroes", "*", "*", "anim", "*.png"))
+        skins = glob.glob(os.path.join(glob.escape(root), kind, "*", "*", "anim", "*.png"))
         for cls in {p.split(os.sep)[-4] for p in skins}:
             owners.setdefault(cls, []).append(name)
-        for cls in {p.split(os.sep)[-3] for p in glob.glob(os.path.join(glob.escape(root), "heroes", "*", "anim", "*.skel"))}:
+        for cls in {p.split(os.sep)[-3] for p in glob.glob(os.path.join(glob.escape(root), kind, "*", "anim", "*.skel"))}:
             replaced.setdefault(cls, {})[name] = maps([root], cls)
             if name not in owners.setdefault(cls, []):
                 owners[cls].append(name)
     arts = {}
+    where = ("*",) if kind == "heroes" else ("*", "*")
     for name, root in mods.items():
-        for path in glob.glob(os.path.join(glob.escape(root), "heroes", "*", "*.art.darkest")):
-            cls_dir, file = os.path.split(path)
-            cls = os.path.basename(cls_dir)
-            if file != cls + ".art.darkest":
+        for path in glob.glob(os.path.join(glob.escape(root), kind, *where, "*.art.darkest")):
+            art_dir, file = os.path.split(path)
+            owner = os.path.basename(art_dir)  # a class, or a monster's variant
+            if file != owner + ".art.darkest":
                 continue
-            if cls not in arts:
-                originals = [d for d in (os.path.join(r, "heroes", cls) for r in game) if os.path.isfile(os.path.join(d, file))]
-                arts[cls] = {"": _class_art(originals[0], file)} if originals else {}
-            arts[cls][name] = _class_art(cls_dir, file)
+            if owner not in arts:
+                originals = [d for d in (os.path.join(r, os.path.relpath(art_dir, root)) for r in game) if os.path.isfile(os.path.join(d, file))]
+                arts[owner] = {"": _class_art(originals[0], file)} if originals else {}
+            arts[owner][name] = _class_art(art_dir, file)
     result = {}
     for cls, by_mod in replaced.items():
         sources = {"": maps(game, cls), **by_mod}  # the game's first: it wins a tie
         for name, root in mods.items():
-            for anim in glob.glob(os.path.join(glob.escape(root), "heroes", cls, "*", "anim")):
+            for anim in glob.glob(os.path.join(glob.escape(root), kind, cls, "*", "anim")):
                 pictures = {os.path.basename(p)[:-4]: _png_size(p) for p in glob.glob(os.path.join(glob.escape(anim), "*.png"))
                             if not os.path.isfile(p[:-4] + ".skel")}
                 pictures = {k: v for k, v in pictures.items() if v and k not in by_mod.get(name, {})}
@@ -498,11 +500,11 @@ def discover_class_files(game_dir):
                         best if score[best][0] * 2 >= len(pictures) else None
     lone, bodies = {}, {}
     for name, root in mods.items():
-        for fx in glob.glob(os.path.join(glob.escape(root), "heroes", "*", "*", "fx")):
+        for fx in glob.glob(os.path.join(glob.escape(root), kind, "*", "*", "fx")):
             cls, skin = fx.split(os.sep)[-3:-1]
             for effect in lone_effects(fx):
                 if (cls, effect) not in bodies:
-                    bodies[cls, effect] = effect_sizes({"": game, **{n: [r] for n, r in mods.items()}}, "heroes", cls, effect)
+                    bodies[cls, effect] = effect_sizes({"": game, **{n: [r] for n, r in mods.items()}}, kind, cls, effect)
                 source = effect_source(os.path.join(fx, effect + ".png"), bodies[cls, effect], name)
                 if source is not None:
                     lone.setdefault(cls, {}).setdefault(name + "/" + skin, {})[effect] = source
@@ -987,7 +989,7 @@ def load_hooks(session, target, game, game_dir, settings, args):
     skins, hero_art = discover_monster_skins(game_dir), discover_hero_art(game_dir)
     variants = discover_variants(game_dir, settings["item_icon_mode"])
     npc_variants, npc_paths = discover_town_npc_variants(game_dir)
-    class_files = discover_class_files(game_dir)
+    class_files, monster_files = discover_class_files(game_dir), discover_class_files(game_dir, "monsters")
     print(f"[launcher] found monster skins for {len(skins)} classes, {sum(map(len, hero_art.values()))} hero skins "
           f"with their own art file, random variants for {len(variants['props'])} props and "
           f"{len(variants['images'])} pictures, town NPC variants: {npc_variants}", flush=True)
@@ -1004,6 +1006,7 @@ def load_hooks(session, target, game, game_dir, settings, args):
             script.post({"type": "skins", "payload": skins})
             script.post({"type": "hero_skins", "payload": hero_art})
             script.post({"type": "class_files", "payload": class_files})
+            script.post({"type": "monster_class_files", "payload": monster_files})
             script.post({"type": "variants", "payload": variants})
             script.post({"type": "town_npcs", "payload": {
                 "variants": npc_variants, "paths": npc_paths, "mode": settings["town_npc_reroll_mode"]}})

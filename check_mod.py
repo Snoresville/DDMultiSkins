@@ -193,13 +193,12 @@ class Checker:
         lone = effects[".png"] - effects[".skel"] - effects[".atlas"]
         lone = sorted(p for p in lone if not any(
             p + ".png" in atlas_pages(os.path.join(fx, a + ".atlas"))[0] for a in effects[".atlas"]))
-        if kind == "heroes":  # a picture alone is enough if it fits a skeleton of the class
-            roots = {"own": self.own, "": self.game, "others": self.others}
-            lone = [p for p in lone if launcher.effect_source(
-                os.path.join(fx, p + ".png"), launcher.effect_sizes(roots, kind, cls, p), "own") is None]
+        # A picture alone is enough if it fits a skeleton of the class.
+        roots = {"own": self.own, "": self.game, "others": self.others}
+        lone = [p for p in lone if launcher.effect_source(
+            os.path.join(fx, p + ".png"), launcher.effect_sizes(roots, kind, cls, p), "own") is None]
         if lone:
-            self.warn(fx, ("not used, an effect needs its .skel and .atlas as well: " if kind == "monsters" else
-                           "not used, does not fit the class's effect: add its .skel and .atlas: ") + some(map(pose, lone)))
+            self.warn(fx, "not used, does not fit the class's effect: add its .skel and .atlas: " + some(map(pose, lone)))
 
         # Compared with the class: all pictures there, no names the class never plays.
         known = self.class_poses(kind, cls, "anim") or self.class_poses(kind, cls, "anim", others=True)

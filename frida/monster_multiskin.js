@@ -7,6 +7,7 @@ const native = (name, ret, args) => new NativeFunction(T.fn(name), ret, args, T.
 const SetColour = native("SetColour", "void", ["pointer", "int"]);
 const Load = native("LoadSpineData", "pointer", ["pointer", "pointer", "int", "pointer"]);
 const GetRes = native("GetRes", "pointer", ["pointer", "pointer"]);
+const TexLoad = native("TexLoad", "pointer", ["pointer", "pointer", "int"]);
 const spine = makeSpine();
 const fnBuf = Memory.alloc(64); fnBuf.writeByteArray(new Uint8Array(64)); // empty std::function
 // Skin folders found on disk by the launcher: class -> [[root, sample file, art], ...].
@@ -28,7 +29,14 @@ const fxOrigRes = {};     // class-root fx .skel path -> original Resource* poin
 let dbgCount = 0;
 // Errors and chosen skins are always logged: the launcher warns about faulty skins in use.
 function dbg(o) { if (dbgCount < 250 || o.monster || /err/i.test(Object.keys(o).join())) { dbgCount++; try { send(o); } catch (e) {} } }
-const skinArt = makeSkinArt("monsters", spine, () => discovered, dbg);
+const classFiles = makeClassFiles("monsters", fileExists, (path) => {
+  const handle = Memory.alloc(16); handle.writeByteArray(new Uint8Array(16));
+  TexLoad(handle, Memory.allocUtf8String(path), 0);
+  const res = GetRes(rm(), handle);
+  return { handle, res: res.isNull() ? null : res };
+}, dbg);
+const skinArt = makeSkinArt("monsters", spine, () => discovered, dbg,
+  (name, root, cls) => classFiles.art(name, normRoot(root), text(cls.add(T.off("ActorClass.variant")), 64)));
 function rm() { return T.g("ResourceManager").readPointer(); }
 function hexBytes(p, n) {
   try {
@@ -90,8 +98,8 @@ function ensureSkins(cls, paths) {
   dbg({ step: "skins-appended", class: text(cls.add(0x48), 64), oldCount: n, newCount: total });
 }
 
-// Rebuild every state the skin ships a skeleton for, in place, before the game
-// draws the new sprite.
+// Rebuild every state the skin ships a skeleton for, or whose skeleton another mod
+// replaced (class_files.js), in place, before the game draws the new sprite.
 function applySkeletons(cls, sprite, skinRoot) {
   const list = cls.add(T.off("ActorClass.skeletons"));
   const begin = list.readPointer();
@@ -104,8 +112,9 @@ function applySkeletons(cls, sprite, skinRoot) {
   for (let i = 0; i < count && i < stateCount; i++) {
     const base = text(begin.add(i * 512), 512);
     if (!base) continue;
-    const path = dir + base.substring(base.lastIndexOf("/") + 1);
-    if (!fileExists(path)) continue;
+    const own = dir + base.substring(base.lastIndexOf("/") + 1);
+    const path = fileExists(own) ? own : classFiles.skeleton(base, normRoot(skinRoot));
+    if (!path) continue;
     const handle = currentSkelHandle(path, 0);
     const res = handle ? GetRes(rm(), handle) : ptr(0);
     const ok = !res.isNull() && spine.replaceSlot(sprite, states.add(i * 0x30), res,
@@ -150,7 +159,7 @@ Interceptor.attach(T.fn("MonsterSetMonsterClass"), { // Monster::SetMonsterClass
 // Monster skins can ship their own fx/ folder with .skel/.atlas/.png files, just
 // like hero skins. The class keeps its own fx paths; the ResourceEntry+0x8
 // Resource* behind them is lent to the selected skin, and handed back when a skin
-// has no such file. The new monster's fx sprite already exists by then and holds
+// has no such file and needs none of another mod's or the game's (class_files.js). The new monster's fx sprite already exists by then and holds
 // the previous data, so it is updated as well.
 function classFx(path) {
   const handle = currentSkelHandle(path, 1);
@@ -176,16 +185,19 @@ function swapMonsterFxResources(name, root) {
       const resPtr = entry.add(0x8);
       if (!(path in fxOrigRes)) fxOrigRes[path] = resPtr.readPointer().toString();
       const file = path.substring(path.lastIndexOf("/") + 1);
-      const skinPath = root ? normRoot(root) + "/fx/" + file : "";
-      let skinRes = null;
-      if (skinPath && fileExists(skinPath)) {
+      let skinPath = root ? normRoot(root) + "/fx/" + file : "";
+      let skinRes = null, waiting = false;
+      if (skinPath && !fileExists(skinPath)) skinPath = classFiles.shared(path, normRoot(root)) || "";
+      if (skinPath) {
         const hSkin = currentSkelHandle(skinPath, 1);
         if (hSkin) { try { skinRes = GetRes(mgr, hSkin); } catch (e) {} }
+        // Its picture is still loading: keep the class's own effect.
+        if (skinRes && !skinRes.isNull() && !classFiles.paint(skinPath, skinRes)) { skinRes = null; waiting = true; }
       }
       const target = (skinRes && !skinRes.isNull()) ? skinRes : ptr(fxOrigRes[path]);
       if (!target.isNull()) resPtr.writePointer(target);
       dbg({ step: "monsterFxRes", class: name, path, skinPath,
-            swapped: !!(skinRes && !skinRes.isNull()) });
+            swapped: !!(skinRes && !skinRes.isNull()), waiting });
     }
   } catch (e) { dbg({ monsterFxResErr: String(e) }); }
 }
