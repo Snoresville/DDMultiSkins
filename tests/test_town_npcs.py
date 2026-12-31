@@ -74,4 +74,78 @@ with FakeGame() as fake:
     time.sleep(AGAIN)
     game.visit_building("inn")
     check("... the one of this save", now("inn"), pictures("inn"))
+
+# ---- two people in one building
+WAGON = TOWN + "buildings/nomad_wagon/"
+LADY = ["nomad_wagon.character.png", "nomad_wagon.dd.character.png", "comet_trinket_supply_switch.png"]
+COMET = ["comet_trinket_supply_character.png", "trinket_supply_switch.png"]
+looks = {"both": LADY + COMET, "other": LADY + COMET, "lady": LADY[:2], "half": LADY[:1]}  # "lady" has no button
+with tempfile.TemporaryDirectory() as steam:
+    game_dir = steam + "/steamapps/common/DarkestDungeon"
+    for look, names in looks.items():
+        os.makedirs(f"{game_dir}/mods/One/{WAGON}{look}")
+        for name in names:
+            open(f"{game_dir}/mods/One/{WAGON}{look}/{name}", "w").close()
+    variants, folders = launcher.discover_town_npc_variants(game_dir)
+check("people who share a building are found by their file names", variants,
+      {"nomad_wagon": ["both", "lady", "other"], "comet_trinket_supply": ["both", "other"]})
+
+
+def wagon(originals):
+    with FakeGame() as fake:
+        game, seen = fake.game, set()
+        game.add_files([WAGON + n for n in originals] + [f"{WAGON}{look}/{n}" for look, names in looks.items() for n in names])
+        fake.load_hook("town_npc_randomizer.js")
+        fake.post_town_npcs({"variants": variants, "paths": folders, "people": launcher.TOWN_PEOPLE, "mode": "on_building_enter"})
+        for _ in range(12):
+            game.visit_building("nomad_wagon")
+            seen.add(tuple(game.current(WAGON + n)[len(WAGON):].rpartition("/")[0] for n in originals))
+            time.sleep(AGAIN)
+        return seen
+
+
+PAGE = TOWN + "activity_log/activitylog_bg.png"
+PAGES = {n: PAGE.replace("/activitylog", f"/{n}/activitylog") for n in ("fox", "owl", "cat")}
+
+
+def switching(first, mode="on_person_switch"):
+    """Who has which look after each switch, as (usual person, their button, second person, their button)."""
+    with FakeGame() as fake:
+        game, seen = fake.game, []
+        three = {k: LADY + COMET for k in ("one", "two", "three")}
+        game.add_files([WAGON + n for n in LADY + COMET] + [f"{WAGON}{look}/{n}" for look in three for n in LADY + COMET] + [PAGE, *PAGES.values()])
+        fake.load_hook("town_npc_randomizer.js")
+        fake.post_town_npcs({"variants": {"nomad_wagon": list(three), "comet_trinket_supply": list(three), "activity_log": list(PAGES)},
+                             "paths": {**folders, "activity_log": TOWN + "activity_log"}, "people": launcher.TOWN_PEOPLE, "mode": mode})
+        game.visit_building("nomad_wagon")
+        game.open_two_people(first)
+        look = lambda: [game.current(WAGON + n)[len(WAGON):].split("/")[0] for n in (LADY[0], LADY[2], COMET[0], COMET[1])]
+        seen.append(look())
+        for _ in range(20):
+            game.switch_person()
+            seen.append(look())
+        return seen, [game.open_activity_log(PAGE) for _ in range(30)]
+
+
+for first in ("usual", "second"):
+    seen, pages = switching(first)
+    turns = list(zip(seen, seen[1:]))
+    usual_leaves = [(a, b) for i, (a, b) in enumerate(turns) if (i % 2 == 0) == (first == "usual")]
+    second_leaves = [t for t in turns if t not in usual_leaves]
+    check(f"{first} first: the one you see keeps their look",
+          [all(a[2:] == b[2:] for a, b in usual_leaves), all(a[:2] == b[:2] for a, b in second_leaves)], [True, True])
+    check("... and who leaves is picked again", [any(a[0] != b[0] for a, b in usual_leaves), any(a[2] != b[2] for a, b in second_leaves)], [True, True])
+    check("... and the buttons follow", all(s[0] == s[1] and s[2] == s[3] for s in seen))
+    check("the activity log's page is picked every time it opens", set(pages), set(PAGES.values()))
+seen, pages = switching("usual", "on_building_enter")
+check("by default nobody changes until the building is entered again", len({tuple(s) for s in seen}), 1)
+check("... but the activity log does", len(set(pages)), 3)
+
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+with ThreadPoolExecutor() as pool:  # visits need time in between
+    both, no_dlc = pool.map(wagon, (LADY + COMET, LADY[:2]))
+check("a button always shows the person it leads to", {(s[0], s[1], s[2]) for s in both} - {("both",) * 3, ("other",) * 3, ("lady", "lady", "")}, set())
+check("... also the other way", {s[3:] for s in both} - {("both",) * 2, ("other",) * 2}, set())
+check("the two are picked separately", len({(s[0], s[3]) for s in both}) > 2)
+check("it works without the DLC", {s[0] == s[1] and s[0] != "" for s in no_dlc}, {True})
 finish()

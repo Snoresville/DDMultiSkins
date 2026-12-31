@@ -102,6 +102,21 @@ campaign/town/buildings/<building>/<any name>/<building>.character.png and <buil
 campaign/town/provision/<any name>/provision.character.png and provision.dd.character.png
 ```
 
+With the Color of Madness DLC, two buildings hold a second person. A folder can have the pictures of one or both, and each person is picked separately:
+
+| Person | Folder in `campaign/town/buildings/` | Pictures | Button that switches to them |
+|---|---|---|---|
+| Nomad wagon | `nomad_wagon/<any name>/` | `nomad_wagon.character.png`, `nomad_wagon.dd.character.png` | `comet_trinket_supply_switch.png` |
+| Comet shop | `nomad_wagon/<any name>/` | `comet_trinket_supply_character.png` | `trinket_supply_switch.png` |
+| Stage coach | `stage_coach/<any name>/` | `stage_coach.character.png`, `stage_coach.dd.character.png` | `comet_hero_recruit_switch.png` |
+| Comet recruits | `stage_coach/<any name>/` | `comet_hero_recruit_character.png` | `hero_recruit_switch.png` |
+
+By default everyone in a building is picked when you enter it. With `"town_npc_reroll_mode": "on_person_switch"` in `settings.json`, someone you switch away from is also picked again for when you come back, and the button already shows who it will be. It can be the same look again.
+
+The game names the buttons after the screen they are on, not after the person they show. A look without its button works, but the button then shows the original person.
+
+The page behind the activity log can have looks too, picked each time it is opened: `campaign/town/activity_log/<any name>/activitylog_bg.png`.
+
 ## How the prototype works
 
 Five Frida hooks against the game process:

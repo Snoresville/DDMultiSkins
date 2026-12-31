@@ -178,10 +178,22 @@ with tempfile.TemporaryDirectory() as steam:
     mistake("ERROR", K + "anim", ".skel without its .atlas, cannot be loaded: jump",
             lambda bad: sprite(bad + "/heroes/knight/anim", "knight", "jump", ("skel", "png")))
 
-    def town(bad):
-        for end in ("", ".dd"):
-            png(f"{bad}/campaign/town/provision/inn/provision{end}.character.png")
-    mistake("WARNING", "campaign/town/provision/inn", "the launcher only uses town character variants from its own mod/ folder", town)
+    # ---- people in town
+    WAGON = "campaign/town/buildings/nomad_wagon/"
+    def town(folder, *names):
+        return lambda bad: [png(f"{bad}/{folder}/{n}") for n in names]
+    lady = ("nomad_wagon.character.png", "nomad_wagon.dd.character.png")
+    town("campaign/town/provision/inn", "provision.character.png", "provision.dd.character.png")(good)
+    town(WAGON + "both", *lady, "comet_trinket_supply_switch.png", "comet_trinket_supply_character.png", "trinket_supply_switch.png")(good)
+    result = check_mod.Checker(good, game_dir).run()
+    check("looks of people in town are listed without problems", [sorted(result.towns), result.problems],
+          [["comet_trinket_supply: both", "nomad_wagon: both", "provision: inn"], []])
+    mistake("WARNING", WAGON + "pink", "has no comet_trinket_supply_switch.png, the button that switches to nomad_wagon shows the original",
+            town(WAGON + "pink", *lady))
+    mistake("ERROR", WAGON + "pink", "not used: needs both nomad_wagon.character.png and nomad_wagon.dd.character.png",
+            town(WAGON + "pink", lady[0]))
+    mistake("WARNING", WAGON + "nomad_wagon", "not used: the pictures of a look must be directly in this folder, named like the originals",
+            town(WAGON + "nomad_wagon/pink", *lady))
 
     # ---- camping skill icons
     write(game_dir + "/raid/camping/default.camping_skills.json",

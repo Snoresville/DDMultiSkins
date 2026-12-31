@@ -82,7 +82,8 @@ OPTION_DOCS = {
     "town_npc_reroll_mode": {
         "default": "on_building_enter",
         "values": {
-            "on_building_enter": "Pick a new variant when entering a building or the provision screen (default).",
+            "on_building_enter": "Pick a new variant when entering a building or the provision screen, or opening the activity log (default).",
+            "on_person_switch": "The same, and in a building with two people (nomad wagon, stage coach) someone you switch away from is picked again for when you come back.",
             "once_per_visit": "Pick variants once per town visit and keep them for the rest of that visit.",
             "every_activation": "Re-roll on every town activation (fires very frequently; for testing).",
         },
@@ -700,26 +701,49 @@ def game_dir_for(game):
         cur = parent
 
 
+# People in town who share a building with someone else: the building, their picture, and
+# the button that switches to them. The buttons are named the other way round: in the wagon,
+# comet_trinket_supply_switch.png shows the usual trader, to go back from the Comet shop.
+TOWN_PEOPLE = {
+    "nomad_wagon": {"building": "nomad_wagon", "pictures": ["nomad_wagon.character.png", "nomad_wagon.dd.character.png"],
+                    "button": "comet_trinket_supply_switch.png"},
+    "comet_trinket_supply": {"building": "nomad_wagon", "pictures": ["comet_trinket_supply_character.png"],
+                             "button": "trinket_supply_switch.png"},
+    "stage_coach": {"building": "stage_coach", "pictures": ["stage_coach.character.png", "stage_coach.dd.character.png"],
+                    "button": "comet_hero_recruit_switch.png"},
+    "comet_hero_recruit": {"building": "stage_coach", "pictures": ["comet_hero_recruit_character.png"],
+                           "button": "hero_recruit_switch.png"},
+    # Not a person, but a page with one on it: campaign/town/activity_log/<any name>/.
+    "activity_log": {"building": "activity_log", "pictures": ["activitylog_bg.png"]},
+}
+
+
+def town_people(building):
+    """{person: the pictures a look of them needs}, of everyone in this building."""
+    return {who: d["pictures"] for who, d in TOWN_PEOPLE.items() if d["building"] == building} or \
+        {building: [building + ".character.png", building + ".dd.character.png"]}
+
+
 def discover_town_npc_variants(game_dir):
     """Looks for the people in town, from every installed mod. The hook skips those of disabled mods.
 
     campaign/town/buildings/<building>/<any name>/ holds <building>.character.png and
-    <building>.dd.character.png; the provision shop is campaign/town/provision/.
-    Returns ({npc: [folder, ...]}, {npc: folder of the original}).
+    <building>.dd.character.png; the provision shop is campaign/town/provision/. A folder
+    can hold several people of a building (TOWN_PEOPLE).
+    Returns ({person: [folder, ...]}, {person: folder of the original}).
     """
     found, paths = {}, {}
     for root in mod_roots(game_dir):
-        town = os.path.join(glob.escape(root), "campaign", "town")
-        for picture in sorted(glob.glob(os.path.join(town, "buildings", "*", "*", "*.dd.character.png")) +
-                              glob.glob(os.path.join(town, "provision", "*", "*.dd.character.png"))):
-            folder, look = os.path.split(os.path.dirname(picture))
-            npc = os.path.basename(folder)
-            if os.path.basename(picture) != npc + ".dd.character.png" or \
-                    not os.path.isfile(os.path.join(folder, look, npc + ".character.png")):
-                continue
-            paths[npc] = os.path.relpath(folder, root).replace(os.sep, "/")
-            looks = found.setdefault(npc, [])
-            looks += [look] if look not in looks else []
+        town = os.path.join(root, "campaign", "town")
+        for look in sorted(glob.glob(os.path.join(glob.escape(town), "buildings", "*", "*", "")) +
+                           [p for place in ("provision", "activity_log") for p in glob.glob(os.path.join(glob.escape(town), place, "*", ""))]):
+            folder, name = os.path.split(look.rstrip("/\\"))
+            for who, pictures in town_people(os.path.basename(folder)).items():
+                if not all(os.path.isfile(os.path.join(look, p)) for p in pictures):
+                    continue
+                paths[who] = os.path.relpath(folder, root).replace(os.sep, "/")
+                looks = found.setdefault(who, [])
+                looks += [name] if name not in looks else []
     return found, paths
 
 
@@ -1009,7 +1033,7 @@ def load_hooks(session, target, game, game_dir, settings, args):
             script.post({"type": "monster_class_files", "payload": monster_files})
             script.post({"type": "variants", "payload": variants})
             script.post({"type": "town_npcs", "payload": {
-                "variants": npc_variants, "paths": npc_paths, "mode": settings["town_npc_reroll_mode"]}})
+                "variants": npc_variants, "paths": npc_paths, "people": TOWN_PEOPLE, "mode": settings["town_npc_reroll_mode"]}})
             print(f"[launcher] loaded {name} ({target} profile)", flush=True)
         except Exception as e:
             _print_block([f"  [launcher] hook error loading {name}: {e}"])

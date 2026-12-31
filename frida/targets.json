@@ -33,6 +33,9 @@
       "MonsterUpdateStance": "0xf3dea0",
       "AddCommonFx": "0xd84100",
       "NoveltyVisitBuilding": "0xf6e6f0",
+      "ActivityLogOnEnterStart": "0xf9f1a0",
+      "SwitchPerson": "0xfe98b0",
+      "PersonDefaultCharacter": "0xfea860",
       "ProvisionOnEnterStart": "0x1002980",
       "TownSetInputActive": "0xd186e0",
       "SpineListener": "0xa73970",
@@ -42,6 +45,7 @@
       "ResourceManager": "0x31d7c58",
       "StorageManager": "0x1d895f0",
       "TownController": "0x3650128",
+      "ActivityLogPage": "0x3810b60",
       "HeroClasses": "0x36baae0"
     },
     "offsets": {
@@ -60,6 +64,9 @@
       "Actor.colour": "0xb68",
       "ShowCampingSkillGrid.hero": "0x1",
       "ActorClass.variant": "0x8",
+      "PeopleDisplay.people": "0x1e0",
+      "PeopleDisplay.shown": "0x238",
+      "Person.vtable.character": "0xd8",
       "ActorClass.skeletons": "0x5d0",
       "ActorClass.fx": "0x5e8",
       "ActorClass.fxData": "0xf8",
@@ -96,6 +103,9 @@
       "TexLoad": "0x140385ed0",
       "GetRes": "0x140384620",
       "NoveltyVisitBuilding": "0x14061b580",
+      "ActivityLogOnEnterStart": "0x140657980",
+      "SwitchPerson": "0x140692140",
+      "PersonDefaultCharacter": "0x14066fcc0",
       "ProvisionOnEnterStart": "0x140694df0",
       "SpineSetAnimation": "0x1402581f0",
       "LoadSpineData": "0x14024dc30",
@@ -129,6 +139,7 @@
     "globals": {
       "ResourceManager": "0x14118dfd8",
       "StorageManager": "0x141185248",
+      "ActivityLogPage": "0x142b8e690",
       "HeroClasses": "0x142c3c308"
     },
     "enabled_hooks": [
@@ -156,6 +167,10 @@
       "Actor.colour": "0xb68",
       "ShowCampingSkillGrid.hero": "0x2",
       "ActorClass.variant": "0x8",
+      "SwitchPerson.container": "0x8",
+      "PeopleDisplay.people": "0x260",
+      "PeopleDisplay.shown": "0x2b8",
+      "Person.vtable.character": "0xd0",
       "ActorClass.skeletons": "0x5b0",
       "ActorClass.fx": "0x5c8",
       "ActorClass.fxData": "0xf8",

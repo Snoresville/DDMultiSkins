@@ -4,7 +4,8 @@
   "_options": {
     "town_npc_reroll_mode": {
       "values": {
-        "on_building_enter": "Pick a new variant when entering a building or the provision screen (default).",
+        "on_building_enter": "Pick a new variant when entering a building or the provision screen, or opening the activity log (default).",
+        "on_person_switch": "The same, and in a building with two people (nomad wagon, stage coach) someone you switch away from is picked again for when you come back.",
         "once_per_visit": "Pick variants once per town visit and keep them for the rest of that visit.",
         "every_activation": "Re-roll on every town activation (fires very frequently; for testing)."
       }

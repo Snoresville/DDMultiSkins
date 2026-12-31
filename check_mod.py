@@ -327,18 +327,22 @@ class Checker:
             self.classes[(kind, cls)] = found
 
     def check_towns(self):
-        ours = os.path.realpath(self.mod) == os.path.realpath(os.path.join(launcher.REPO, "mod"))
         town = os.path.join(self.mod, "campaign", "town")
         places = [(b, os.path.join(town, "buildings", b)) for b in listing(os.path.join(town, "buildings"))]
-        for npc, folder in places + [("provision", os.path.join(town, "provision"))]:
+        for npc, folder in places + [(place, os.path.join(town, place)) for place in ("provision", "activity_log")]:
             for sub in listing(folder):
-                have = [os.path.isfile(os.path.join(folder, sub, npc + end)) for end in (".character.png", ".dd.character.png")]
-                if all(have):
-                    self.towns.append(f"{npc}: {sub}")
-                    if not ours:
-                        self.warn(os.path.join(folder, sub), "the launcher only uses town character variants from its own mod/ folder")
-                elif any(have):
-                    self.error(os.path.join(folder, sub), f"not used: needs both {npc}.character.png and {npc}.dd.character.png")
+                look, someone = set(files(os.path.join(folder, sub))), False
+                for who, pictures in launcher.town_people(npc).items():
+                    button = launcher.TOWN_PEOPLE.get(who, {}).get("button")
+                    if look.issuperset(pictures):
+                        self.towns.append(f"{who}: {sub}")
+                        if button and button not in look:
+                            self.warn(os.path.join(folder, sub), f"has no {button}, the button that switches to {who} shows the original")
+                    elif look & set(pictures):
+                        self.error(os.path.join(folder, sub), "not used: needs both " + " and ".join(pictures))
+                    someone = someone or bool(look & {*pictures, button})
+                if not someone and any(f.endswith(("character.png", "activitylog_bg.png")) for _, _, fs in os.walk(os.path.join(folder, sub)) for f in fs):
+                    self.warn(os.path.join(folder, sub), "not used: the pictures of a look must be directly in this folder, named like the originals")
 
     def curio_files(self):
         """Curio name -> name of the files it is drawn with, which can be another curio's."""

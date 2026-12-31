@@ -303,6 +303,11 @@ rpc.exports = {
     replace("findIcon", (out) => { Memory.copy(out, itemIcon, 16); return out; }, "pointer", ["pointer"]);
     replace("NoveltyVisitBuilding", () => {}, "void", ["pointer", "pointer"]);
     replace("ProvisionOnEnterStart", () => {}, "void", ["pointer"]);
+    replace("ActivityLogOnEnterStart", () => {}, "void", ["pointer"]);
+    replace("SwitchPerson", (callback) => { // shows the next person
+      const shown = callback.add(8).readPointer().add(field("PeopleDisplay.shown"));
+      shown.writeU32((shown.readU32() + 1) % 2);
+    }, "void", ["pointer"]);
     // The shop makes a new item for what it gets back.
     // The screens that show camping skills, each for one hero.
     replace("BannerSetCurrentHero", () => {}, "void", ["pointer", "pointer", "uint"]);
@@ -560,6 +565,27 @@ rpc.exports = {
 
   // ---- town
   visitBuilding(name) { call(F.NoveltyVisitBuilding, "void", ["pointer", "pointer"], ptr(1), string(name)); },
+  // A building with two people; comesFirst says who is shown first.
+  openTwoPeople(comesFirst) {
+    const display = zero(0x400), list = zero(16);
+    ["usual", "second"].forEach((who) => {
+      const person = zero(16), vtable = zero(0x200);
+      vtable.add(field("Person.vtable.character")).writePointer(at(who === "usual" ? F.PersonDefaultCharacter : F.SwitchPerson));
+      person.writePointer(vtable);
+      list.add(who === comesFirst ? 0 : 8).writePointer(person);
+    });
+    display.add(field("PeopleDisplay.people")).writePointer(list);
+    this.button = zero(16);
+    this.button.add(8).writePointer(display);
+  },
+  switchPerson() { call(F.SwitchPerson, "void", ["pointer"], this.button); },
+  // The page the log draws: its handle looks the picture up once and remembers it.
+  openActivityLog(page) {
+    call(F.ActivityLogOnEnterStart, "void", ["pointer"], ptr(1));
+    const cache = at(G.ActivityLogPage).add(8);
+    if (cache.readPointer().isNull()) cache.writePointer(table.add(resource(page).index * ENTRY + 8).readPointer());
+    return pathOf(cache.readPointer());
+  },
   visitProvision() { call(F.ProvisionOnEnterStart, "void", ["pointer"], ptr(1)); },
 
   // ---- monsters and skills
