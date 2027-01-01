@@ -24,6 +24,7 @@ mod's folder on it.
 
 REMOVING IT
 Delete the program, and the folder with its settings and log (see below).
+On Linux, Frida also leaves a small folder: ~/.config/idun
 
 WINDOWS
 "Windows protected your PC" appears because the program is not signed: choose
@@ -33,7 +34,8 @@ changes the game while it runs. If you are unsure, build it yourself from the so
 LINUX
 Both versions of the game work: the Linux one, and the Windows one with Proton.
 Unpack the .tar.gz, then double-click DDMultiSkins or start it in a terminal.
-Ctrl+C in its window can end the game by force: close the game itself instead.
+Ctrl+C in its window can end the game by force, even while it saves: close the game
+itself instead.
 Flatpak Steam and GE-Proton are not supported.
 Only for the Linux version of the game: it forgets the titles of mods in its mods/ folder
 (not Workshop ones), and this program gives them back. The game remembers mods by title,
@@ -47,7 +49,7 @@ The window shows where they are when the program starts:
   Linux    ~/.local/share/DDMultiSkins
 settings.json explains every setting. The window shows which values are used.
 They stay when you replace the program with a newer one.
-If the game is not found, set "game_path" in settings.json there.
+If the game is not found, set "game_path" in settings.json there to its folder.
 
 SOMETHING IS WRONG?
 Send the end of logs/launcher.log from that folder. It can contain the names of

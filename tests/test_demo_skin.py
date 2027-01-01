@@ -4,6 +4,8 @@ import os
 import re
 import struct
 import sys
+import tempfile
+import zipfile
 
 from common import REPO, check, finish
 
@@ -67,4 +69,14 @@ for feature, pattern in {
         "provisions": r".*/provision/\w+/provision\.character\.png", "prop without skeleton": r"props/.*/crayon/\w+\.png",
         "campfire": r"props/shared/campfire/\w+\.png", "item icon": r"panels/icons_equip/supply/.*\.png"}.items():
     check(f"there is something to test in the game: {feature}", any(re.fullmatch(pattern, f) for f in shown))
+
+# ---- the download
+sys.path.insert(0, os.path.join(REPO, "release"))
+import build  # noqa: E402
+with tempfile.TemporaryDirectory() as build.DIST:
+    build.prototype()
+    with zipfile.ZipFile(os.path.join(build.DIST, "DDMultiSkins-prototype.zip")) as z:
+        names = z.namelist()
+check("the download is one mod folder, with all of it and the licence", sorted(names),
+      sorted(["ZZPrototype/LICENSE.txt"] + ["ZZPrototype/" + f for f in shown]))
 finish()

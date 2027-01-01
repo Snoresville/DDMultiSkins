@@ -101,6 +101,8 @@ with FakeGame() as fake:
     check("once_per_visit: the same look all visit long", [a == b for a, b in visits], [True] * 6)
     check("... and new ones after an expedition", [len({v[0][i] for v in visits}) > 1 for i in (0, 1)], [True, True])
     check("... also after loading the save", visit(), after)
+    over = [m["payload"]["forgets"] for m in fake.messages if isinstance(m.get("payload"), dict) and m["payload"].get("m") == "visitOver"]
+    check("the log says when a visit ends", over, [["inn", "provision"]] * 6)
 
 # ---- two people in one building
 WAGON = TOWN + "buildings/nomad_wagon/"

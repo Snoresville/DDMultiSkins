@@ -104,7 +104,7 @@ OPTION_DOCS = {
     },
     "game_path": {
         "default": None,
-        "description": "Full path of the game's program (Darkest.exe or darkest.bin.x86_64). Only needed when the game is not found by itself.",
+        "description": "Full path of the game's folder, or of its program (Darkest.exe or darkest.bin.x86_64). Only needed when the game is not found by itself.",
     },
 }
 
@@ -650,13 +650,27 @@ def print_settings_help(settings):
             print(f"[launcher]     {doc['description']}", flush=True)
 
 
-def _first_settings():
-    """Only the explanations: a copy of the defaults would keep a later version from changing them."""
+def _explain_settings():
+    """Write this version's explanations into the player's settings file, and keep their settings.
+
+    No defaults: a copy of them would keep a later version from changing them."""
     import json
-    with open(SETTINGS_LOCAL_PATH, "w", encoding="utf-8") as f:
-        json.dump({"_help": "Write a setting you want to change above this line, "
+    texts = {"_help": "Write a setting you want to change above this line, "
                             "such as  \"item_icon_mode\": \"same_for_all\",  with the comma. What is missing stays default.",
-                   "_options": {name: doc.get("values") or doc["description"] for name, doc in OPTION_DOCS.items()}}, f, indent=2)
+                   "_options": {name: doc.get("values") or doc["description"] for name, doc in OPTION_DOCS.items()}}
+    try:
+        with open(SETTINGS_LOCAL_PATH, encoding="utf-8-sig") as f:
+            old = json.load(f)
+    except FileNotFoundError:
+        old = {}
+    except (ValueError, OSError):
+        return  # load_settings says what is wrong with it
+    if not isinstance(old, dict) or all(old.get(k) == v for k, v in texts.items()):
+        return
+    new = SETTINGS_LOCAL_PATH + ".new"
+    with open(new, "w", encoding="utf-8") as f:
+        json.dump({**{k: v for k, v in old.items() if k not in texts}, **texts}, f, indent=2, ensure_ascii=False)
+    os.replace(new, SETTINGS_LOCAL_PATH)
 
 
 def load_settings():
@@ -921,10 +935,10 @@ def _proton_env(game_dir):
                  os.path.dirname(steamapps))
     compat = os.path.join(steamapps, "compatdata", "262060")
     proton = _find_proton(libraries, _last_proton(compat))
-    env = {k: os.environ.get(k, "") for k in (
+    env = {k: os.environ[k] for k in (  # an empty XAUTHORITY is not the same as none
         "LANG", "LC_ALL", "LC_CTYPE",  # Wine reads file names with these
         "PATH", "HOME", "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
-        "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS")}
+        "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
     env.update({
         "WINEPREFIX": os.path.join(compat, "pfx") + "/",
         "WINEDLLPATH": os.path.join(proton, "files", "lib", "vkd3d") + ":" +
@@ -1216,12 +1230,12 @@ def run_proton_with_gadget(game, game_dir, settings, args):
         # Wine traces every exception with its address, registers and stack walk.
         env["WINEDEBUG"] = "-all,+seh,+loaddll"
         wine_log = os.path.join(LOG_DIR, "wine_crash.log")
-        os.makedirs(os.path.dirname(wine_log), exist_ok=True)
         print(f"[launcher] recording Wine exceptions to {wine_log}", flush=True)
     if hooks:
         env["LD_PRELOAD"] = preload
     wine = os.path.join(proton, "files", "bin", "wine")
     print(f"[launcher] Windows version of the game, with {os.path.basename(proton)}", flush=True)
+    os.makedirs(os.path.dirname(wine_log), exist_ok=True)
     with open(wine_log, "w") as out:
         # In a session of its own, so that closing the launcher's window does not end the game.
         proc = subprocess.Popen([wine, game, "-skipvalidation"], env=env, cwd=game_dir, start_new_session=True,
@@ -1391,8 +1405,7 @@ def main():
     print(f"[launcher] DDMultiSkins {_version()}", flush=True)
     if PACKED:
         os.makedirs(OWN, exist_ok=True)
-        if not os.path.exists(SETTINGS_LOCAL_PATH):
-            _first_settings()
+        _explain_settings()
         print("[launcher] Keep this window open while you play. Closing it switches the hooks off; the game stays open.\n"
               f"[launcher] settings: {SETTINGS_LOCAL_PATH}\n[launcher] log: {LOG_PATH}", flush=True)
     _rotate_log()

@@ -33,6 +33,16 @@ with FakeGame() as fake:
     animate("late")
     check("a skeleton that loads late is used once it is there", [before, idle("late")], [IDLE, IDLE_X])
 
+    hero("closed")
+    game.set_loading(IDLE_X, True)
+    game.set_colour("closed", 1)
+    game.make_hero("closed", "highwayman")  # the memory becomes another hero's while the skin still loads
+    game.dress_hero("closed", [OTHER], False)
+    game.posed("closed")
+    game.set_loading(IDLE_X, False)
+    animate("late")
+    check("a skin that comes too late is not put on whoever has the memory now", idle("closed"), OTHER)
+
     hero("moved")
     game.set_loading(IDLE_Y, True)
     game.set_colour("moved", 2)

@@ -65,7 +65,13 @@ with tempfile.TemporaryDirectory() as disk:
     with open(packed.SETTINGS_LOCAL_PATH, "w") as f:
         f.write('{"item_icon_mode": "per_stack"}')
     start()
-    check("later starts keep it", open(packed.SETTINGS_LOCAL_PATH).read(), '{"item_icon_mode": "per_stack"}')
+    kept = json.load(open(packed.SETTINGS_LOCAL_PATH))
+    check("later starts keep the player's settings", {k: v for k, v in kept.items() if k[0] != "_"}, {"item_icon_mode": "per_stack"})
+    check("... and bring this version's explanations", list(kept["_options"]["town_npc_reroll_mode"]), list(packed.OPTION_DOCS["town_npc_reroll_mode"]["values"]))
+    with open(packed.SETTINGS_LOCAL_PATH, "w") as f:
+        f.write('{"item_icon_mode": "per_stack",}')
+    start()
+    check("a file with a mistake in it is left alone", open(packed.SETTINGS_LOCAL_PATH).read(), '{"item_icon_mode": "per_stack",}')
 
     def broken(settings):
         raise ValueError("something new")

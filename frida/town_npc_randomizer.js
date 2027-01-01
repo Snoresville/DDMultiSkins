@@ -151,7 +151,12 @@ attachNamed("ProvisionOnEnterStart", { // TownUI::Panel::ProvisionSelect::OnEnte
 });
 
 // The visit is over once the party is in a dungeon.
-attachNamed("AreaEnter", { onEnter() { kept = {}; } });
+attachNamed("AreaEnter", {
+  onEnter() {
+    if (mode === "once_per_visit" && Object.keys(kept).length) send({ m: "visitOver", forgets: Object.keys(kept) });
+    kept = {};
+  }
+});
 
 // Filter by type: recv() fires once, and the launcher posts "skins" first.
 recv("town_npcs", function (m) {

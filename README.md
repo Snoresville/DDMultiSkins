@@ -15,6 +15,7 @@ The releases on GitHub hold a program with everything inside: nothing to install
 
 - **windows**: for the game on Windows
 - **linux**: for the Linux version, and the Windows version with Proton
+- **prototype**: optional, a mod with simple drawings of our own to see every feature with. Unpack it into the game's `mods/` folder and enable it in your save
 
 Run the executable; normally it will run Darkest Dungeon.
 
@@ -30,8 +31,8 @@ This repository may also be downloaded, started with `python3 launch_dd.py` at t
 - **Your files:** nothing in the game's folder is changed. The program changes the game in memory while it runs. Start the game from Steam to play without it.
 - **Your saves:** it does not write to them, but back them up before you use any tool like this. With Steam Cloud they are in `userdata/<number>/262060` in Steam's folder. Otherwise they are in `Documents\Darkest` on Windows, `~/.local/share/Red Hook Studios/Darkest` for the Linux version, and `Documents/Darkest` inside `steamapps/compatdata/262060/pfx/drive_c/users/steamuser/` with Proton.
 - **Antivirus:** the program is not signed, and changing another program while it runs is also what some malware does. Windows can show "Windows protected your PC", and an antivirus can object. The source is here, and `release/build.py` builds the program from it.
-- **Closing its window** switches the hooks off, and the game stays open. Ctrl+C asks the game to close on Windows, but can end it by force on Linux.
-- **Removing it:** delete the program and the settings folder named above.
+- **Closing its window** switches the hooks off, and the game stays open. Ctrl+C asks the game to close on Windows, but can end it by force on Linux, even while it saves. Close the game itself instead.
+- **Removing it:** delete the program and the settings folder named above. On Linux, Frida also leaves a small folder, `~/.config/idun`.
 - **Only for the Linux version of the game:** it forgets the titles of mods in its `mods/` folder (not Workshop ones), and this program gives them back. The game remembers mods by title, so enable those mods again the first time, and check the mod list if you later start the game without this program. What a save does then was not tested.
 - **Not supported:** other versions of the game than the one on Steam at the time of the release, other stores, Flatpak Steam and GE-Proton. Launch options set in Steam are not used for the Proton game.
 
@@ -249,6 +250,8 @@ Darkest Dungeon 1, Steam app 262060. Addresses are specific to these builds:
 <details>
 <summary><b>What has been tested in game</b></summary>
 
+Linux was last played before 0.2.0, which changed how all skins are found.
+
 | Feature | Windows/Proton | Linux native |
 |---|---|---|
 | Hero skeletons, character panel | Yes | Yes |
@@ -263,6 +266,8 @@ Darkest Dungeon 1, Steam app 262060. Addresses are specific to these builds:
 | Hero art files: ripostes, animations only the skin has | Simulated only | Not yet |
 | Town and provision NPCs | Yes | Yes |
 | Two people in a building with `on_person_switch`, activity log | Yes | Not yet |
+| `once_per_visit` | The same look all visit long; a new one after an expedition is simulated only | Not yet |
+| Mods with a `modfiles.txt` that lacks some of their skins | Simulated only | Not yet |
 | Camping skill icons of a skin | Yes | Yes |
 | Random looks for curios | Yes | Yes |
 | Random looks for the campfire | Simulated only | Yes |
@@ -270,7 +275,7 @@ Darkest Dungeon 1, Steam app 262060. Addresses are specific to these builds:
 | Random looks for obstacles and traps | Simulated only | Not yet |
 | Local mod titles | Not needed | Yes |
 
-On Windows itself, a whole quest was played with the program. If it does not start there, `windows_test.py` names the step that fails. See `docs/WINDOWS.md`.
+On Windows itself, a whole quest was played with the program on 2026-12-28, before 0.1.0. If it does not start there, `windows_test.py` names the step that fails. See `docs/WINDOWS.md`.
 
 - Analysis: REA 7.1.0 with Hopper Disassembler; runtime hooks via Frida
 
@@ -287,7 +292,7 @@ Every option is explained in `settings.json`, and the values in use are shown at
 |---|---|
 | `town_npc_reroll_mode` | `on_building_enter` (default), `on_person_switch`, `once_per_visit` |
 | `item_icon_mode` | `per_stack` (default), `same_for_all` |
-| `game_path` | Where the game's program is, if it is not found by itself |
+| `game_path` | The game's program or folder, if it is not found by itself |
 
 For `Darkest.exe` under Proton, `launch_dd.py` loads Frida's Linux Gadget into the game (the source downloads it into `tools/` on first use). It listens on this computer only, and refuses web pages and programs without the token that the launcher makes for each start.
 
@@ -298,7 +303,7 @@ The game loads enabled Workshop and local mods itself, and the hooks look skins 
 ## Checking a mod
 
 ```bash
-python3 check_mod.py                   # every mod in the game's mods/ folder
+python3 check_mod.py                   # every installed mod, also from the Workshop
 python3 check_mod.py mod <mod_name>    # a folder, or a name inside mods/
 python3 check_mod.py --llm mod         # one line per problem, for scripts and LLMs
 ```
@@ -327,7 +332,7 @@ The launcher compares each skin picture with the atlas it will be drawn with, in
 <summary><b>Automated tests, without playing</b></summary>
 
 ```bash
-python3 tests/run.py           # everything, about 20 seconds
+python3 tests/run.py           # everything, about half a minute
 python3 tests/run.py monster   # only the files with "monster" in their name
 ```
 
@@ -375,7 +380,7 @@ They need the mapped build of `Darkest.exe` or `darkest.bin.x86_64`, from the St
    ```
 
    Requires Python with pip. If the `frida` package is missing, the launcher downloads it into `tools/` on the first start (about 60 MB) and leaves the rest of your Python alone.
-3. Load a save and look for these. Everything has its name written on it, so a wrong one is easy to spot.
+3. Load a save and look for these. Everything has its name written on it or a colour of its own, so a wrong one is easy to spot. While the mod is on, its looks replace the original ones.
 
    | In `mod/` | What it tests |
    |---|---|
@@ -397,7 +402,7 @@ They need the mapped build of `Darkest.exe` or `darkest.bin.x86_64`, from the St
 
 1. Run `python3 tests/run.py` on a computer with the game: no test may fail, and only `test_linux_mod_titles.py` may be skipped.
 2. Set the number in `VERSION` and describe the changes at the top of `CHANGELOG.md`.
-3. Push `master` and a tag with that number, such as `v0.1.0`. GitHub builds both programs, starts each one's self-test and makes a draft release. A failed test on Windows does not stop it: look at the run before you publish. The example mod in `mod/` is not part of it.
+3. Push `master` and a tag with that number, such as `v0.1.0`. GitHub builds both programs, starts each one's self-test and makes a draft release. A failed test on Windows does not stop it: look at the run before you publish. The test mod in `mod/` is a download of its own.
 4. Try the downloads, then publish the draft by hand.
 
 `release/build.py` builds the program for your own system, and `DDMultiSkins --self-test` checks one without the game.
@@ -408,6 +413,6 @@ They need the mapped build of `Darkest.exe` or `darkest.bin.x86_64`, from the St
 
 Copyright (C) 2026 Snoresville
 
-The code and documentation are licensed under the GNU General Public License, version 3 (`LICENSE`). They come without any warranty.
+The code, the documentation and the drawings in `mod/` are licensed under the GNU General Public License, version 3 (`LICENSE`). They come without any warranty.
 
 This does not cover material from others: Darkest Dungeon's own files and anything made from them. Those belong to their owners.

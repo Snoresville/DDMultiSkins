@@ -293,7 +293,11 @@ function queue(sprite, slot, path, flip) {
   if (!path) return;
   for (const p of pending) if (p.sprite.equals(sprite) && p.slot === slot && p.path === path) return;
   dropSlot(sprite, slot);
-  pending.push({ sprite, slot, handle: handleFor(path), path, flip });
+  pending.push({ sprite, slot, handle: handleFor(path), path, flip, skel: skeletonAt(sprite, slot) });
+}
+function skeletonAt(sprite, slot) {
+  const { begin, count } = stateCount(sprite);
+  return slot < count ? begin.add(slot * 0x30 + 0x10).readPointer() : ptr(0);
 }
 // Sprite addresses are reused, so a record only counts while the slot still
 // holds the skeleton this script put there. Otherwise it describes a dead sprite.
@@ -309,7 +313,7 @@ function originalFor(sprite, slot) {
 function queueRestore(sprite, slot) {
   dropSlot(sprite, slot); // also when nothing was replaced yet: a skin may still be loading
   if (!originalFor(sprite, slot)) return;
-  pending.push({ sprite, slot, handle: null, path: "(base)", flip: false });
+  pending.push({ sprite, slot, handle: null, path: "(base)", flip: false, skel: skeletonAt(sprite, slot) });
 }
 // A newer selection for a slot supersedes anything still queued for it.
 function dropSlot(sprite, slot) {
@@ -354,6 +358,10 @@ function applyOne(p) {
   if (p.slot >= count) return true; // sprite was recreated: drop
   const key = sprite.toString() + ":" + p.slot;
   const el = begin.add(p.slot * 0x30);
+  // Another skeleton than when this was queued: the memory is another sprite's now.
+  const skelNow = el.add(0x10).readPointer();
+  if (p.skel.isNull()) p.skel = skelNow; // the game had not made it yet
+  else if (!p.skel.equals(skelNow)) { dbg({ m: "spriteGone", slot: p.slot, path: p.path }); return true; }
   let orig = originalFor(sprite, p.slot);
   let target;
   if (p.handle) {
@@ -429,7 +437,9 @@ if (enabled("skeletons") || enabled("panel")) Interceptor.attach(T.fn("SpineSetA
       // sprite is being bound and it would otherwise never get another chance.
       for (let k = pending.length - 1; k >= 0; k--) {
         const p = pending[k];
-        if (applyOne(p)) {
+        let done = true; // an entry that fails is dropped, and does not keep the others waiting
+        try { done = applyOne(p); } catch (e) { dbg({ applyError: String(e) }); }
+        if (done) {
           if (!p.sprite.equals(this.sprite)) this.others.push(p.sprite);
           pending.splice(k, 1);
         }

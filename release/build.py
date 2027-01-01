@@ -3,7 +3,7 @@
 
     pip install -r release/requirements.txt
     python release/build.py            # the program for this system
-    python release/build.py prototype  # the example mod
+    python release/build.py prototype  # the test mod, the same for both systems
 
 GitHub runs this for both systems, see .github/workflows/release.yml.
 """
@@ -108,7 +108,8 @@ def program():
 
 
 def prototype():
-    archive("DDMultiSkins-prototype.zip", {"ZZPrototype" + f[len("mod"):]: os.path.join(REPO, f) for f in tracked("mod")})
+    files = {"ZZPrototype" + f[len("mod"):]: os.path.join(REPO, f) for f in tracked("mod")}
+    archive("DDMultiSkins-prototype.zip", {**files, "ZZPrototype/LICENSE.txt": os.path.join(REPO, "LICENSE")})
 
 
 if __name__ == "__main__":

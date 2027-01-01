@@ -51,7 +51,10 @@ def start(wine, known=True, gadget="/lib/none.so", session=None, **options):
 with tempfile.TemporaryDirectory() as disk:
     real_gadget = launcher.ensure_linux_gadget
     launcher.TOOLS_DIR = disk + "/tools"
-    os.makedirs(launcher.TOOLS_DIR)
+
+    # ---- the first start ever, without anything that needs the gadget
+    code, text, unread = start("sleep 0.1", known=False, gadget=None)
+    check("an unknown version of the game also starts on a new installation", [code, "did the game update?" in text], [0, True])
 
     # ---- the gadget only listens to this launcher
     with socket.socket() as s:

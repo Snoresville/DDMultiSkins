@@ -86,7 +86,7 @@ The automated tests need Linux as they are: `tests/common.py` uses `cat` as the 
 
 ## Step 3: the release
 
-- PyInstaller, one file, with `launch_dd.py`, `check_mod.py` (as `--check`), `settings.json` and the hooks in `frida/`. The example mod is not part of it.
+- PyInstaller, one file, with `launch_dd.py`, `check_mod.py` (as `--check`), `settings.json` and the hooks in `frida/`. The test mod is a download of its own.
 - `REPO` in `launch_dd.py` is used for hooks (inside the package) and for settings, logs and `tools/` (must stay after closing). A one-file program unpacks into a temporary folder, so these two have to be separated.
 - The Linux program must undo PyInstaller's `LD_LIBRARY_PATH` for the game.
 - A packed program that injects into another one is likely to be reported by antivirus programs. Test it early.

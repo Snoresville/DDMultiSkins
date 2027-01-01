@@ -1,5 +1,5 @@
 """Monsters: every spawn gets a random skin, with its own skeletons and effects."""
-from common import FakeGame, check, finish
+from common import FakeGame, check, finish, launcher
 
 MONSTER = "monsters/brute/"
 BASE = [MONSTER + f"anim/brute.sprite.{a}.skel" for a in ("idle", "walk")]
@@ -11,6 +11,23 @@ def own_smite(root):
     has_one = root in (MONSTER + "mod_D/", MONSTER + "mod_E/")
     return root + "fx/brute.sprite.smite.skel" if has_one else SMITE
 
+
+# ---- a mod with a modfiles.txt: the game only sees the files in it
+with FakeGame() as fake:
+    game = fake.game
+    picture = "anim/brute.sprite.idle.png"
+    listed, forgotten, hidden = [f"monsters/brute/{s}/" for s in ("listed", "forgotten", "hidden")]
+    game.make_class("brute", ["monsters/brute/anim/brute.sprite.idle.skel"], [], [])
+    game.enable_mods(["mods/Listed/", "mods/Plain/"])
+    game.add_files(["mods/Listed/" + r + picture for r in (listed, forgotten, hidden)] + ["mods/Plain/" + hidden + picture])
+    game.list_files(0, [listed + picture, listed + "anim/brute.sprite.walk.png", "heroes/a.png", "project.xml"])
+    check("the game itself only sees the files in the list", [game.look_up(r + picture)[0] for r in (listed, forgotten)], [True, False])
+    fake.load_hook("monster_multiskin.js")
+    fake.post_monster_skins({"brute": [[r, r + picture, None, mod] for r, mod in
+                                       ((listed, "Listed"), (forgotten, "Listed"), (hidden, "Listed"), (hidden, "Plain"))]})
+    game.load_raid("brute")
+    worn = {game.spawn_monster(f"b{i}", "brute")["root"] for i in range(40)}
+    check("a skin missing in modfiles.txt is not used, and does not hide another mod's", sorted(worn), [hidden, listed])
 
 with FakeGame() as fake:
     game = fake.game
@@ -28,7 +45,7 @@ with FakeGame() as fake:
     fake.post_monster_skins({"brute": found})
     game.load_raid("brute")
 
-    roots, wrong_skeletons, wrong_fx, bad_lists = [], [], [], 0
+    roots, wrong_skeletons, wrong_fx, bad_lists, unposed = [], [], [], 0, 0
     for i in range(SPAWNS):
         name = f"brute {i}"
         spawned = game.spawn_monster(name, "brute")
@@ -37,6 +54,7 @@ with FakeGame() as fake:
         idle = root + "anim/brute.sprite.idle.skel" if root == mods[0] else BASE[0]
         if game.look(name, "Actor.sprite") != [idle, BASE[1]]:
             wrong_skeletons.append(root)
+        unposed += root == mods[0] and game.posed(name) is None
         want = [own_smite(root), PLAIN_FX]
         if [game.look(name, "Actor.spriteFx"), game.target_fx("brute")] != [want, want]:
             wrong_fx.append(root)
@@ -47,6 +65,7 @@ with FakeGame() as fake:
     check("the game can free the skin list", bad_lists, 0)
     check("every skin gets picked", sorted(set(roots)), sorted(want))
     check("skeletons follow the picked skin", wrong_skeletons, [])
+    check("... and are given the animation that was playing", unposed, 0)
     check("caster and target effects follow the picked skin", wrong_fx, [])
     check("monsters alive together keep their own effects",
           [r for i, r in enumerate(roots) if game.look(f"brute {i}", "Actor.spriteFx")[0] != own_smite(r)], [])
@@ -72,4 +91,11 @@ with FakeGame() as fake:
     game.rebuild_resource(GROWL)
     check("after loading a save the new entry's own effect is restored", [spawn("imp_B/"), spawn("imp_A/")], [own, GROWL])
     fake.check_texture_loading()
+
+    # ---- a place in the game's list of resources that was given to another file
+    look = fake._load(launcher.hook_prefix("windows", fake.profile) +
+                      "rpc.exports = { found: (handle) => T.resourceEntry(handle) !== null };")
+    handle = game.handle_of(GROWL)
+    check("a handle only counts for the file it was made for",
+          [look.found(handle), look.found(handle[:8] + "63000000")], [True, False])
 finish()

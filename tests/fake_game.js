@@ -8,7 +8,7 @@ const PREFERRED = ptr("0x140000000");
 const TEXT = { start: 0x1000, size: 0xc71000 };
 // C runtime functions the Spine code calls, as slots in the import table.
 const IMPORTS = { malloc: "0x140c72f40", calloc: "0x140c72f30", free: "0x140c72f38",
-                  memcpy: "0x140c72be0", memset: "0x140c72bd8", memmove: "0x140c72bc0", strncpy_s: "0x140c73380",
+                  memcpy: "0x140c72be0", memset: "0x140c72bd8", memmove: "0x140c72bc0", strncpy_s: "0x140c73380", strchr: "0x140c72c18",
                   cos: "0x140c73088", sin: "0x140c73080", cosf: "0x140c73028", sinf: "0x140c72fd8" };
 const RESOLVE_HANDLE = "0x14024e780"; // Resource* from a handle, caching it at +8
 const COLOUR = 0xb68;                 // Actor: current colour variation
@@ -232,6 +232,8 @@ rpc.exports = {
     imported("free", () => {}, "void", ["pointer"]);
     imported("memcpy", (d, s, n) => { if (Number(n)) Memory.copy(d, s, Number(n)); return d; },
              "pointer", ["pointer", "pointer", "size_t"]);
+    imported("strchr", (text, c) => { const k = text.readUtf8String().indexOf(String.fromCharCode(c)); return k < 0 ? ptr(0) : text.add(k); },
+             "pointer", ["pointer", "int"]); // the paths here are ASCII
     imported("strncpy_s", (to, size, from) => { to.writeUtf8String(from.readUtf8String()); return 0; },
              "int", ["pointer", "size_t", "pointer", "size_t"]);
     at(ITEM.classes).writePointer(zero(16)); // none: an unknown item
@@ -367,6 +369,36 @@ rpc.exports = {
     folders.forEach((f, i) => list.add(0x210 * i).writeUtf8String(f));
     device.add(field("StorageDevice.roots")).writePointer(list);
     device.add(field("StorageDevice.roots") + 8).writePointer(list.add(0x210 * folders.length));
+  },
+  // The mod at this place has a modfiles.txt with only these files. Built like the game's:
+  // std::maps from the hash of a name to a folder or file, read by its own FindFileEntry.
+  listFiles(index, listed) {
+    const hash = (name) => [...name].reduce((h, c) => (Math.imul(h, 0x35) + c.charCodeAt(0)) >>> 0, 0);
+    const map = (at, values) => { // a tree in which every node only has a right child
+      const head = zero(0x30), keys = Object.keys(values).sort((a, b) => hash(a) - hash(b));
+      head.add(0x19).writeU8(1);
+      const nodes = keys.map(() => zero(0x30));
+      nodes.forEach((n, i) => {
+        n.writePointer(head); n.add(8).writePointer(nodes[i - 1] || head); n.add(0x10).writePointer(nodes[i + 1] || head);
+        n.add(0x20).writeU32(hash(keys[i])); n.add(0x28).writePointer(values[keys[i]]);
+      });
+      head.add(8).writePointer(nodes[0] || head);
+      at.writePointer(head); at.add(8).writeU64(keys.length);
+    };
+    const folder = (at, paths) => {
+      const folders = {}, files = {};
+      for (const p of paths) {
+        const k = p.indexOf("/");
+        if (k < 0) { files[p] = zero(0x10); files[p].writeU32(24); } // its size
+        else (folders[p.slice(0, k)] = folders[p.slice(0, k)] || []).push(p.slice(k + 1));
+      }
+      for (const name in folders) folders[name] = folder(zero(0x20), folders[name]);
+      map(at, folders); map(at.add(0x10), files);
+      return at;
+    };
+    const list = zero(0x400);
+    folder(list.add(field("ModList.files")), listed);
+    device.add(field("StorageDevice.roots")).readPointer().add(0x210 * index + field("StorageRoot.list")).writePointer(list);
   },
   lookUp(path) {
     opened = [];
@@ -556,6 +588,7 @@ rpc.exports = {
   },
   // Loading a save can build a file's entry anew, and the old picture is gone.
   rebuildResource(path) { delete resources[path]; this.loadResource(path); },
+  handleOf(path) { return [resources[path].index, GENERATION].map((n) => n.toString(16).padStart(8, "0").match(/../g).reverse().join("")).join(""); },
   textureLoads() { return textureLoads; },
   // The picture's file is still being read: its entry has no resource yet.
   setLoading(path, loading) {

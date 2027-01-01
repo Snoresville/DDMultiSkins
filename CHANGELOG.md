@@ -4,14 +4,15 @@
 
 New:
 
-- Check your mods for files that will not work: start the program with `--check`, or drop a mod's folder on it on Windows.
+- Check all your mods, also those from the Workshop, for files that will not work: start the program with `--check`, or drop a mod's folder on it on Windows.
 - Closing the program's window on Linux leaves the game open. The skins stop working until you start it through the program again.
+- A test mod to download, `DDMultiSkins-prototype.zip`: cardboard skins and other simple drawings of our own, one for each feature.
 - `game_path` can also be the game's folder.
 - Clear messages when the game is already open, when Steam is not running, and when Proton is missing or the game was never started from Steam.
 
 Changed:
 
-- `once_per_visit` now works on every system. The people in town keep their look until you come back from the next expedition.
+- `once_per_visit` no longer needs the Linux version of the game. The people in town keep their look until you come back from the next expedition.
 - The setting `every_activation` is gone. It was only for testing.
 - With Proton, only this program can log in to the part that it loads into the game.
 - The log starts anew when it gets too large. The old one is kept once, as `launcher.old.log`.
@@ -21,11 +22,16 @@ Fixed:
 - When two mods have a skin with the same name, the art file now comes from the mod whose skin the game shows.
 - With Proton, the program could wait forever when the game did not start or something else held its port.
 - With Proton, it did not work from a folder with a space or a colon in its path.
+- A skin that was still loading when its hero disappeared could end up on another character.
+- Files that a mod's `modfiles.txt` does not list are no longer used for its skins. The game does not see them either.
+- The explanations in your `settings.json` now follow the version of the program. Your settings stay.
 
 Good to know:
 
 - Only for the Linux version of the game: mods in the `mods/` folder get their titles back, and have to be enabled again the first time.
-- The program was mostly written with AI (Claude), and tested in the game by people.
+- The program was mostly written with AI (Claude), and tested in the game by people, mostly under Proton. The README lists what was tested where.
+- The Linux version of the game was last played before this release, and had the least testing.
+- Hardly tested in the game: `once_per_visit` after an expedition, and mods whose `modfiles.txt` lacks some of their skins.
 
 ## 0.1.0
 

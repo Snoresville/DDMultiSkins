@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import shutil
 import sys
 import tempfile
 
@@ -165,6 +166,15 @@ with tempfile.TemporaryDirectory() as steam:
     check("a line the game has itself is no mistake", problems(steam + "/copied"), [])
     mistake("ERROR", G + "pale/ghoul.art.darkest", "skill bite: no animation called attack_new",
             with_skin(G + "pale", "ghoul", lambda s: write(s + "/ghoul.art.darkest", 'skill: .id "bite" .anim "attack_new"\n')))
+    write(game_art, 'skill: .id "bite" .anim "attack"\n')
+    def other_attack(s, line='skill: .id "bite" .anim "jump"\n'):
+        os.remove(s + "/anim/ghoul.sprite.attack.png")
+        sprite(s + "/anim", "ghoul", "jump")
+        write(s + "/ghoul.art.darkest", line)
+    with_skin(G + "pale", "ghoul", other_attack)(steam + "/jumps")
+    check("an attack the skin replaces needs no picture", problems(steam + "/jumps"), [])
+    mistake("WARNING", G + "pale/anim", "has no picture for: attack",
+            with_skin(G + "pale", "ghoul", lambda s: other_attack(s, 'skill: .id "bite" .anim "attack"\n')))
     os.remove(game_art)
     mistake("WARNING", G + "anim", "not used, the file name must start with ghoul.sprite.: bat.sprite.idle.skel",
             lambda bad: sprite(bad + "/monsters/ghoul/anim", "bat", "idle"))
@@ -287,6 +297,11 @@ with tempfile.TemporaryDirectory() as steam:
           [("ERROR", ".", "no project.xml, so the game does not know this mod")])
 
     # ---- the command
+    shop = os.path.join(steam, "steamapps", "workshop", "content", "262060", "123")
+    os.makedirs(shop)
+    here = len([d for d in os.listdir(game_dir + "/mods") if os.path.isdir(os.path.join(game_dir, "mods", d))])
+    check("without a name all mods are checked, also from the Workshop", run("--llm")[1].split()[1], f"mods={here + 1}")
+    shutil.rmtree(shop)
     code, text = run("--llm", steam + "/bad0")
     check("errors give exit code 1 and one line each", [code, text.splitlines()],
           [1, ["FAIL mods=1 skins=1 errors=1 warnings=0", f"ERROR\tbad0/{B}/anim\t.skel without its .atlas, cannot be loaded: idle"]])

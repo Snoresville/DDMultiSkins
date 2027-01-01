@@ -16,7 +16,7 @@
       }
     },
     "game_path": {
-      "description": "Full path of the game's program (Darkest.exe or darkest.bin.x86_64). Only needed when the game is not found by itself."
+      "description": "Full path of the game's folder, or of its program (Darkest.exe or darkest.bin.x86_64). Only needed when the game is not found by itself."
     }
   }
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check a mod folder before playing: what it adds, and what will not work.
 
-    python3 check_mod.py                    every mod in the game's mods/ folder
+    python3 check_mod.py                    every installed mod, also from the Workshop
     python3 check_mod.py mod SnoresLewds    a folder, or a name inside mods/
     python3 check_mod.py --llm mod          one line per problem, for scripts and LLMs
 
@@ -232,11 +232,10 @@ class Checker:
         if not known:
             if not self.is_class(kind, cls):
                 self.warn(folder, f"no {kind[:-1] if kind == 'monsters' else 'hero'} called {cls} in the game or an installed mod", compared=True)
-        else:
+        without = []
+        if known:
             pictures = {pose(n) for n in sets[".png"]}
             without = sorted(set(known) - pictures - {pose(n) for n in sets[".skel"]})
-            if without:
-                self.warn(anim, "has no picture for: " + some(without), compared=True)
             extra = sorted((pictures | {pose(n) for n in sets[".skel"]}) - set(known))
             pages = {pose(p) for n in sets[".atlas"] for p in atlas_pages(os.path.join(anim, n + ".atlas"))[0]}
             extra = [e for e in extra if not (e in pages and e not in {pose(n) for n in sets[".skel"]})]
@@ -245,6 +244,13 @@ class Checker:
         if art_files and not has_art:
             self.warn(os.path.join(folder, art_files[0]), "ignored, it must be called " + art_name)
         art = self.check_art(os.path.join(folder, art_name), kind, cls, in_dlc) if has_art else None
+        if art:  # an attack is not missed when the skin plays another one for all its skills
+            used = self.game_anims(kind, cls)
+            shown = {v["names"][0] for table in ("skills", "ripostes") for v in art[table].values()}
+            skills = {p: [(table, i) for table, i, name in used if name == p] for p in without}
+            without = [p for p in without if p in shown or not skills[p] or any(i not in art[table] for table, i in skills[p])]
+        if without:
+            self.warn(anim, "has no picture for: " + some(without), compared=True)
         if in_dlc and kind == "monsters":
             self.error(folder, "the launcher does not look for monster skins inside dlc/: move it to monsters/ in the mod")
 
@@ -550,7 +556,7 @@ def main(argv=None):
     if game_dir is None:
         print("WARNING: game not found, so only the mod itself is checked, not whether it fits the game", file=sys.stderr)
     installed = os.path.join(game_dir, "mods") if game_dir else ""
-    mods = args.mods or [os.path.join(installed, m) for m in listing(installed) if os.path.isdir(os.path.join(installed, m))]
+    mods = args.mods or (launcher.mod_roots(game_dir) if game_dir else [])
     folders = [m if os.path.isdir(m) else os.path.join(installed, m) for m in mods]
     for given, folder in zip(mods, folders):
         if not os.path.isdir(folder):

@@ -6,7 +6,8 @@
 Everything is drawn here, with nothing of the game's art or of other mods. The names say
 what a thing is: "paper" brings its own skeletons, "crayon" is only pictures, drawn on the
 game's own skeletons. For those, the places and sizes in the game's .atlas files are read.
-What you see in the game has its name written on it, so a wrong one is easy to spot.
+What you see in the game has its name written on it or a colour of its own, so a wrong one
+is easy to spot.
 """
 import math
 import os

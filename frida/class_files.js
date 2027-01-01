@@ -11,7 +11,8 @@
 // skins of its own: its files are for those.
 //
 // The game looks a file up in every enabled mod and DLC folder, first match wins. A path
-// that starts with ">" skips them, so ">" + folder + path is the file of one mod.
+// that starts with ">" skips them, so ">" + folder + path is the file of one mod. That also
+// skips the mod's modfiles.txt: a file missing there does not exist for the game.
 // Injected by launch_dd.py before a hook that calls makeClassFiles.
 //   loadPicture(path) -> { handle, res }, res is null while it is not loaded.
 function makeClassFiles(kind, fileExists, loadPicture, dbg) {
@@ -24,18 +25,26 @@ function makeClassFiles(kind, fileExists, loadPicture, dbg) {
   const paintings = {}, keep = {}; // path of an effect's copy -> folder of its picture
   recv(kind === "heroes" ? "class_files" : "monster_class_files", (m) => { sources = m.payload.sources; owners = m.payload.owners; arts = m.payload.arts; lone = m.payload.lone || {}; known = {}; });
 
+  // StorageDeviceArchive::DirectoryEntry::FindFileEntry(char const*): the file's size, or null
+  const ModListFind = new NativeFunction(T.fn("ModListFind"), "pointer", ["pointer", "pointer"], T.abi);
+
   function roots() {
     const device = T.g("StorageManager").readPointer().add(T.off("StorageManager.dataDevice")).readPointer();
     const list = device.add(T.off("StorageDevice.roots")), end = list.add(8).readPointer(), out = [];
     for (let p = list.readPointer(); p.compare(end) < 0; p = p.add(T.off("StorageRoot.size"))) {
       const path = p.readUtf8String(), parts = path.split(/[\/\\]+/).filter((s) => s);
-      out.push({ path, name: parts[parts.length - 1], game: parts[0] === "dlc" || parts[0] === "." && parts[1] === "dlc" });
+      out.push({ path, list: p.add(T.off("StorageRoot.list")).readPointer(), name: parts[parts.length - 1], game: parts[0] === "dlc" || parts[0] === "." && parts[1] === "dlc" });
     }
     return out;
   }
-  const GAME = { path: "", name: "", game: true };
+  const GAME = { path: "", list: ptr(0), name: "", game: true };
   const inside = (root, file) => ">" + root.path + file;
-  const has = (root, file) => fileExists(inside(root, file));
+  function listed(root, file) {
+    if (root.list.isNull()) return true; // a mod without modfiles.txt
+    const size = ModListFind(root.list.add(T.off("ModList.files")), Memory.allocUtf8String(file));
+    return !size.isNull() && size.readU32() !== 0;
+  }
+  const has = (root, file) => listed(root, file) && fileExists(inside(root, file));
   const hasSpine = (root, file) => has(root, file) && has(root, file.replace(/skel$/, "atlas"));
   const first = (all, file) => all.find((r) => has(r, file)) || (has(GAME, file) ? GAME : null);
   const gameFolder = (all, file) => first(all.filter((r) => r.game), file);
