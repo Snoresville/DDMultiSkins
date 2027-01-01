@@ -6,12 +6,13 @@ New:
 
 - Check all your mods, also those from the Workshop, for files that will not work: start the program with `--check`, or drop a mod's folder on it on Windows.
 - Closing the program's window on Linux leaves the game open. The skins stop working until you start it through the program again.
-- A test mod to download, `DDMultiSkins-prototype.zip`: cardboard skins and other simple drawings of our own, one for each feature.
+- A test mod to download, `DDAnimationsUnbound-prototype.zip`: cardboard skins and other simple drawings of our own, one for each feature.
 - `game_path` can also be the game's folder.
 - Clear messages when the game is already open, when Steam is not running, and when Proton is missing or the game was never started from Steam.
 
 Changed:
 
+- The program is now called Animations Unbound. Its settings folder is `DDAnimationsUnbound`; the old one, `DDMultiSkins`, is moved there at the first start, with your settings.
 - `once_per_visit` no longer needs the Linux version of the game. The people in town keep their look until you come back from the next expedition.
 - The setting `every_activation` is gone. It was only for testing.
 - With Proton, only this program can log in to the part that it loads into the game.

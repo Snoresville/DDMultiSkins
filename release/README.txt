@@ -1,10 +1,10 @@
-DDMultiSkins - more skins for Darkest Dungeon 1
+Animations Unbound - Darkest Dungeon 1 skins with their own skeletons and animations
 
 HOW TO USE
 First time: start the game once from Steam, so that Steam sets it up.
 1. Install your skin mods and enable them in your save, as usual.
 2. Close the game if it is open, and start Steam.
-3. Start DDMultiSkins. It finds the game and starts it.
+3. Start DDAnimationsUnbound. It finds the game and starts it.
 4. Keep its window open while you play. Close the game as usual when you are done.
 
 Nothing in the game's folder is changed. Start the game from Steam to play without it.
@@ -33,7 +33,7 @@ changes the game while it runs. If you are unsure, build it yourself from the so
 
 LINUX
 Both versions of the game work: the Linux one, and the Windows one with Proton.
-Unpack the .tar.gz, then double-click DDMultiSkins or start it in a terminal.
+Unpack the .tar.gz, then double-click DDAnimationsUnbound or start it in a terminal.
 Ctrl+C in its window can end the game by force, even while it saves: close the game
 itself instead.
 Flatpak Steam and GE-Proton are not supported.
@@ -45,10 +45,11 @@ save does then.
 
 SETTINGS AND LOG
 The window shows where they are when the program starts:
-  Windows  %LOCALAPPDATA%\DDMultiSkins
-  Linux    ~/.local/share/DDMultiSkins
+  Windows  %LOCALAPPDATA%\DDAnimationsUnbound
+  Linux    ~/.local/share/DDAnimationsUnbound
 settings.json explains every setting. The window shows which values are used.
-They stay when you replace the program with a newer one.
+They stay when you replace the program with a newer one. Version 0.1.0 was called
+DDMultiSkins: its folder is moved to the new name at the first start.
 If the game is not found, set "game_path" in settings.json there to its folder.
 
 SOMETHING IS WRONG?

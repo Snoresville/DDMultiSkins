@@ -1,4 +1,6 @@
-# Handoff: DDMultiSkins
+# Handoff: Animations Unbound
+
+The project was called DDMultiSkins up to 0.1.0.
 
 Date: 2026-12-23, last updated 2027-01-01
 Target: Darkest Dungeon 1 (2016, Red Hook Studios), Steam app 262060

@@ -66,6 +66,7 @@ try:
     for name, element, want in CASES:
         check(name, probe.read(project(element)), [want, 3])
     check("no hook errors", [m for m in messages if is_problem(m) and "<Title>" not in str(m)], [])
+    session.detach()  # or Frida reports the killed game to a Python that is already shutting down, which crashes
 finally:
     device.kill(pid)
 finish()

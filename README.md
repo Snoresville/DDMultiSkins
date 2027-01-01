@@ -1,6 +1,8 @@
-# DDMultiSkins
+# Animations Unbound
 
-Multi-skin support for Darkest Dungeon (2016, Red Hook Studios) with **per-skin Spine skeletons** - multiple skins can be used per target, each allowed to ship their own `.skel`/`.atlas`, instead of being limited to texture swaps.
+*One class, many skeletons.*
+
+Skins for Darkest Dungeon (2016, Red Hook Studios) with **their own Spine skeletons and animations** - multiple skins can be used per target, each allowed to ship their own `.skel`/`.atlas`, instead of being limited to texture swaps.
 
 ## The problem
 
@@ -19,7 +21,7 @@ The releases on GitHub hold a program with everything inside: nothing to install
 
 Run the executable; normally it will run Darkest Dungeon.
 
-It keeps its settings and log in `%LOCALAPPDATA%\DDMultiSkins` (Windows) or `~/.local/share/DDMultiSkins` (Linux). It fits one version of the game: after a game update, it starts the game without the hooks until there is a new release.
+It keeps its settings and log in `%LOCALAPPDATA%\DDAnimationsUnbound` (Windows) or `~/.local/share/DDAnimationsUnbound` (Linux). It fits one version of the game: after a game update, it starts the game without the hooks until there is a new release.
 
 ### Source
 
@@ -285,7 +287,7 @@ On Windows itself, a whole quest was played with the program on 2026-12-28, befo
 
 Every option is explained in `settings.json`, and the values in use are shown at the start.
 
-- **The program:** edit `settings.json` in its own folder, `%LOCALAPPDATA%\DDMultiSkins` or `~/.local/share/DDMultiSkins`.
+- **The program:** edit `settings.json` in its own folder, `%LOCALAPPDATA%\DDAnimationsUnbound` or `~/.local/share/DDAnimationsUnbound`.
 - **The source:** put your changes in `settings.local.json`, which Git ignores (see `settings.local.json.example`).
 
 | Option | Values |
@@ -405,7 +407,7 @@ They need the mapped build of `Darkest.exe` or `darkest.bin.x86_64`, from the St
 3. Push `master` and a tag with that number, such as `v0.1.0`. GitHub builds both programs, starts each one's self-test and makes a draft release. A failed test on Windows does not stop it: look at the run before you publish. The test mod in `mod/` is a download of its own.
 4. Try the downloads, then publish the draft by hand.
 
-`release/build.py` builds the program for your own system, and `DDMultiSkins --self-test` checks one without the game.
+`release/build.py` builds the program for your own system, and `DDAnimationsUnbound --self-test` checks one without the game.
 
 </details>
 

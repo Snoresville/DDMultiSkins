@@ -56,4 +56,4 @@ jobs:
           awk '/^## /{n++} n==1 && !/^## /' CHANGELOG.md > notes.md
           cat release/downloads.md >> notes.md
           (cd dist && sha256sum *) | sed 's/^/    /' >> notes.md
-          gh release create "$TAG" dist/* --draft --title "DDMultiSkins $TAG" --notes-file notes.md
+          gh release create "$TAG" dist/* --draft --title "Animations Unbound $TAG" --notes-file notes.md

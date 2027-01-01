@@ -69,7 +69,7 @@ def system_licences(libraries):
 
 def bundled_libraries():
     """Libraries of the system that PyInstaller put into the program. Python's own come with its licence."""
-    with open(os.path.join(WORK, "work", "DDMultiSkins", "Analysis-00.toc"), encoding="utf-8") as f:
+    with open(os.path.join(WORK, "work", "DDAnimationsUnbound", "Analysis-00.toc"), encoding="utf-8") as f:
         entries = [e for part in ast.literal_eval(f.read()) if isinstance(part, list) for e in part if isinstance(e, tuple) and len(e) == 3]
     packages = os.path.dirname(str(importlib.metadata.distribution("frida").locate_file("frida")))
     own = [os.path.dirname(os.__file__) + os.sep, packages + os.sep, REPO + os.sep]
@@ -89,10 +89,10 @@ def program():
     for f in data:  # in a folder of their own: the hooks' folder has the name of the frida package
         options += ["--add-data", os.path.join(REPO, f) + os.pathsep + os.path.join("app", os.path.dirname(f))]
     subprocess.run([sys.executable, "-m", "PyInstaller", "--onefile", "--console", "--noconfirm", "--clean", "--noupx",
-                    "--name", "DDMultiSkins", "--hidden-import", "frida", "--distpath", os.path.join(WORK, "out"),
+                    "--name", "DDAnimationsUnbound", "--hidden-import", "frida", "--distpath", os.path.join(WORK, "out"),
                     "--workpath", os.path.join(WORK, "work"), "--specpath", WORK, *options,
                     os.path.join(REPO, "launch_dd.py")], check=True, cwd=WORK)
-    exe = os.path.join(WORK, "out", "DDMultiSkins" + (".exe" if WINDOWS else ""))
+    exe = os.path.join(WORK, "out", "DDAnimationsUnbound" + (".exe" if WINDOWS else ""))
     subprocess.run([exe, "--self-test"], check=True, timeout=120)
 
     frida = next(str(f.locate()) for f in importlib.metadata.files("frida") if f.name == "COPYING")
@@ -103,13 +103,13 @@ def program():
              "licences/Frida-components.txt": os.path.join(REPO, "release", "frida-components.txt"), "licences/Python.txt": python}
     if not WINDOWS:  # there Python's own text covers the libraries it comes with
         files.update(system_licences(bundled_libraries()))
-    archive("DDMultiSkins-windows.zip" if WINDOWS else "DDMultiSkins-linux.tar.gz",
-            files if WINDOWS else {"DDMultiSkins/" + k: v for k, v in files.items()})
+    archive("DDAnimationsUnbound-windows.zip" if WINDOWS else "DDAnimationsUnbound-linux.tar.gz",
+            files if WINDOWS else {"DDAnimationsUnbound/" + k: v for k, v in files.items()})
 
 
 def prototype():
     files = {"ZZPrototype" + f[len("mod"):]: os.path.join(REPO, f) for f in tracked("mod")}
-    archive("DDMultiSkins-prototype.zip", {**files, "ZZPrototype/LICENSE.txt": os.path.join(REPO, "LICENSE")})
+    archive("DDAnimationsUnbound-prototype.zip", {**files, "ZZPrototype/LICENSE.txt": os.path.join(REPO, "LICENSE")})
 
 
 if __name__ == "__main__":

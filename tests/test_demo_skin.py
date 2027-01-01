@@ -75,7 +75,7 @@ sys.path.insert(0, os.path.join(REPO, "release"))
 import build  # noqa: E402
 with tempfile.TemporaryDirectory() as build.DIST:
     build.prototype()
-    with zipfile.ZipFile(os.path.join(build.DIST, "DDMultiSkins-prototype.zip")) as z:
+    with zipfile.ZipFile(os.path.join(build.DIST, "DDAnimationsUnbound-prototype.zip")) as z:
         names = z.namelist()
 check("the download is one mod folder, with all of it and the licence", sorted(names),
       sorted(["ZZPrototype/LICENSE.txt"] + ["ZZPrototype/" + f for f in shown]))

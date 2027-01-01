@@ -308,7 +308,7 @@ with tempfile.TemporaryDirectory() as steam:
     check("warnings alone do not", run("--llm", steam + "/bad1")[0], 0)
     text = run(steam + "/bad0")[1]
     check("the normal report has the skin and the error", ["knight_B  [added]" in text, "Errors: these do not work" in text, "1 error, 0 warnings" in text], [True] * 3)
-    sys.argv, out = ["DDMultiSkins", steam + "/bad0"], io.StringIO()
+    sys.argv, out = ["DDAnimationsUnbound", steam + "/bad0"], io.StringIO()
     with contextlib.redirect_stdout(out):
         code = launcher.main()
     check("the program checks a folder that is dropped on it", [code, "knight_B  [added]" in out.getvalue()], [1, True])

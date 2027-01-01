@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch Darkest Dungeon under Frida with the DDMultiSkins hooks preloaded.
+"""Launch Darkest Dungeon under Frida with the Animations Unbound hooks preloaded.
 
 Lifecycles are coupled by default:
   - Ctrl+C / stopping the launcher closes the game it spawned.
@@ -54,7 +54,18 @@ def _own_folder():
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
     else:
         base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-    return os.path.join(base, "DDMultiSkins")
+    return os.path.join(base, "DDAnimationsUnbound")
+
+
+def _move_old_folder():
+    """Up to 0.1.0 the program was called DDMultiSkins, and so was its folder: keep the player's settings."""
+    old = os.path.join(os.path.dirname(OWN), "DDMultiSkins")
+    if os.path.isdir(old) and not os.path.lexists(OWN):
+        try:
+            os.rename(old, OWN)
+            print(f"[launcher] this program has a new name, so its folder was moved to {OWN}", flush=True)
+        except OSError as e:
+            print(f"[launcher] WARNING: your settings are still in {old}, copy them to {OWN}: {e}", flush=True)
 
 
 # What the program brings along. Packed, that is a temporary folder which is gone afterwards.
@@ -82,7 +93,7 @@ GADGET_WAIT = 45  # seconds for the game to appear
 GADGET_ANSWER = 5  # seconds for one gadget to answer
 # Whoever can talk to the gadget can run code in the game. Only this launcher knows the
 # token, and a web page cannot claim to come from this origin.
-GADGET_LOGIN = {"origin": "ddmultiskins://launcher", "token": secrets.token_hex(32)}
+GADGET_LOGIN = {"origin": "ddanimationsunbound://launcher", "token": secrets.token_hex(32)}
 LOG_LIMIT = 5_000_000  # bytes; a bigger log is put aside when the launcher starts
 
 # Canonical option documentation, also mirrored in settings.json "_options".
@@ -1184,7 +1195,7 @@ def _preloadable(gadget):
     folder = os.environ.get("XDG_RUNTIME_DIR", "")  # of this player alone, and emptied when they log out
     if not os.path.isdir(folder) or re.search(r"[\s:]", folder):
         return None
-    link = os.path.join(folder, "ddmultiskins-gadget.so")
+    link = os.path.join(folder, "ddanimationsunbound-gadget.so")
     try:
         if os.path.lexists(link):
             os.remove(link)
@@ -1355,7 +1366,7 @@ def _checker():
 
 def self_test():
     """Everything the program needs, short of the game: run on every release that is built."""
-    print(f"DDMultiSkins {_version()}, Frida {frida.__version__}, files in {REPO}, own folder {OWN}")
+    print(f"Animations Unbound {_version()}, Frida {frida.__version__}, files in {REPO}, own folder {OWN}")
     for target in ("linux", "windows"):
         profile = load_target_profile(target)
         for path in HOOKS:
@@ -1381,8 +1392,8 @@ def self_test():
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="DDMultiSkins" if PACKED else None)
-    ap.add_argument("--version", action="version", version=f"DDMultiSkins {_version()}")
+    ap = argparse.ArgumentParser(prog="DDAnimationsUnbound" if PACKED else None)
+    ap.add_argument("--version", action="version", version=f"Animations Unbound {_version()}")
     ap.add_argument("--self-test", action="store_true", help="check that the program itself works, without the game")
     ap.add_argument("--attach", type=int, metavar="PID", help="attach to a running game instead of spawning")
     ap.add_argument("--no-hooks", action="store_true", help="start the game without the hooks")
@@ -1394,6 +1405,8 @@ def main():
     ap.add_argument("--check", action="store_true", help="check mods instead of starting the game: the given ones, or all")
     ap.add_argument("mods", nargs="*", metavar="MOD", help="mod folder to check; you can also drop it on the program")
     args = ap.parse_args()
+    if PACKED:  # before anything makes the new folder
+        _move_old_folder()
     if args.check or args.mods:
         global _unread
         _unread = True
@@ -1402,14 +1415,14 @@ def main():
         return 1
     if args.self_test:
         return self_test()
-    print(f"[launcher] DDMultiSkins {_version()}", flush=True)
+    print(f"[launcher] Animations Unbound {_version()}", flush=True)
     if PACKED:
         os.makedirs(OWN, exist_ok=True)
         _explain_settings()
         print("[launcher] Keep this window open while you play. Closing it switches the hooks off; the game stays open.\n"
               f"[launcher] settings: {SETTINGS_LOCAL_PATH}\n[launcher] log: {LOG_PATH}", flush=True)
     _rotate_log()
-    _log(f"[launcher] DDMultiSkins {_version()} started {time.strftime('%Y-%m-%d %H:%M:%S')}: "
+    _log(f"[launcher] Animations Unbound {_version()} started {time.strftime('%Y-%m-%d %H:%M:%S')}: "
          + (" ".join(sys.argv[1:]) or "no options"))
 
     signal.signal(signal.SIGINT, _handle_signal)

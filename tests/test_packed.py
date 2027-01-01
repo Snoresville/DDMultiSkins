@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as disk:
     packed = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(packed)
     del sys.frozen, sys._MEIPASS
-    own = os.path.join(home, "DDMultiSkins")
+    own = os.path.join(home, "DDAnimationsUnbound")
 
     check("settings, log and downloads are not in the unpacked folder, which is gone afterwards",
           [packed.SETTINGS_LOCAL_PATH, packed.LOG_PATH, packed.TOOLS_DIR],
@@ -40,6 +40,24 @@ with tempfile.TemporaryDirectory() as disk:
     check("the gadget is copied to a place that stays, without a download",
           [path, open(path).read()], [os.path.join(own, "tools", gadget), "gadget"])
 
+    # ---- the folder from when the program was called DDMultiSkins
+    old, aside = os.path.join(home, "DDMultiSkins"), own + ".aside"
+    os.rename(own, aside)
+    os.makedirs(old)
+    with open(os.path.join(old, "settings.json"), "w") as f:
+        f.write('{"item_icon_mode": "per_stack"}')
+    with contextlib.redirect_stdout(io.StringIO()):
+        packed._move_old_folder()
+    check("settings from before the new name are kept",
+          [open(packed.SETTINGS_LOCAL_PATH).read(), os.path.exists(old)], ['{"item_icon_mode": "per_stack"}', False])
+    os.makedirs(old)
+    with contextlib.redirect_stdout(io.StringIO()):
+        packed._move_old_folder()
+    check("... but never replace newer ones", [open(packed.SETTINGS_LOCAL_PATH).read(), os.path.isdir(old)],
+          ['{"item_icon_mode": "per_stack"}', True])
+    shutil.rmtree(own)
+    os.rename(aside, own)
+
     # ---- starting, without a game
     asked = []
 
@@ -51,7 +69,7 @@ with tempfile.TemporaryDirectory() as disk:
         out = io.StringIO()
         out.isatty = lambda: tty
         argv, stdin = sys.argv, sys.stdin
-        sys.argv, sys.stdin = ["DDMultiSkins", *args], SimpleNamespace(isatty=lambda: tty)
+        sys.argv, sys.stdin = ["DDAnimationsUnbound", *args], SimpleNamespace(isatty=lambda: tty)
         try:
             with contextlib.redirect_stdout(out):
                 return packed.start(), out.getvalue()
@@ -72,6 +90,12 @@ with tempfile.TemporaryDirectory() as disk:
         f.write('{"item_icon_mode": "per_stack",}')
     start()
     check("a file with a mistake in it is left alone", open(packed.SETTINGS_LOCAL_PATH).read(), '{"item_icon_mode": "per_stack",}')
+
+    real, packed.self_test = packed.self_test, lambda: os.makedirs(own, exist_ok=True) or 0
+    shutil.rmtree(own)  # and "old" is there from above
+    start(True, "--self-test")
+    check("the old folder is moved before a self-test makes a new one", [os.path.isdir(own), os.path.exists(old)], [True, False])
+    packed.self_test = real
 
     def broken(settings):
         raise ValueError("something new")

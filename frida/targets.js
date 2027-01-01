@@ -1,4 +1,4 @@
-// Shared target profile resolution for DDMultiSkins hooks.
+// Shared target profile resolution for Animations Unbound hooks.
 // Injected by launch_dd.py before each hook script as:
 //   var DD_TARGET = "linux" | "windows";
 //   var DD_PROFILE = { image_base: "...", functions: {...}, globals: {...} };
