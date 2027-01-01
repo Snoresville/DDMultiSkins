@@ -34,8 +34,8 @@ Do them in this order. Step 1 decides whether the rest makes sense.
 3. In PowerShell (`windows_test.py` downloads Frida by itself on the first start):
 
    ```powershell
-   git clone https://github.com/Snoresville/DDMultiSkins.git
-   cd DDMultiSkins
+   git clone https://github.com/Snoresville/DDAnimationsUnbound.git
+   cd DDAnimationsUnbound
    ```
 4. Optional, to see random looks: link the example mod into the game and enable it in the save. A junction needs no administrator rights:
 

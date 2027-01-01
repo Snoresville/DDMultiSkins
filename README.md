@@ -1,5 +1,9 @@
 # Animations Unbound
 
+![Preview of skins with their own skeletons and animations](previews/preview0.gif)
+
+![Second preview of skins with their own skeletons and animations](previews/preview1.gif)
+
 *One class, many skeletons.*
 
 Skins for Darkest Dungeon (2016, Red Hook Studios) with **their own Spine skeletons and animations** - multiple skins can be used per target, each allowed to ship their own `.skel`/`.atlas`, instead of being limited to texture swaps.

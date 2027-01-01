@@ -57,7 +57,7 @@ Send the end of logs/launcher.log from that folder. It can contain the names of
 your mods and folders.
 
 Source code, documentation and new versions:
-https://github.com/Snoresville/DDMultiSkins
+https://github.com/Snoresville/DDAnimationsUnbound
 
 Licence: GNU GPL version 3, see LICENSE.txt. The program contains Frida, Python
 and the libraries they use, see licences/. Not made by or connected to Red Hook Studios.
