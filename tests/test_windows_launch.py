@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory() as disk:
     with open(steam + "/libraryfolders.vdf", "w") as f:
         f.write(f'"libraryfolders"\n{{\n"0" {{ "path" "{disk}/Steam" }}\n"1" {{ "path" "{disk}/Games" }}\n}}\n')
     launcher._windows_steam_folders = lambda: [steam]
-    check("the game is found in a library on another drive", launcher.resolve_game_path({}), game)
+    check("the game is found in a library on another drive", os.path.normpath(launcher.resolve_game_path({})), os.path.normpath(game))
 
     device = Device()
     code, log, text = start(device)

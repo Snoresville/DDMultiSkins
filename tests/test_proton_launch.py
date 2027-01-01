@@ -4,7 +4,6 @@ import argparse
 import contextlib
 import io
 import os
-import pty
 import shutil
 import signal
 import socket
@@ -17,6 +16,8 @@ from common import check, finish, launcher, skip
 
 if not sys.platform.startswith("linux"):
     skip("Proton is only for Linux")
+import pty  # Windows does not have it
+
 frida = launcher.frida
 launcher._log = lambda line: None
 real_ready, launcher.linux_ready = launcher.linux_ready, lambda: True
